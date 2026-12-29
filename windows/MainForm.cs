@@ -28,6 +28,7 @@ namespace WebTopNative
         private bool _quitting;
         private bool _checkingUpdate;
         private int _lastFps;
+        private string _fpsDetail = "FPS 0";
         private string _lastPing = "—";
 
         public MainForm()
@@ -55,21 +56,7 @@ namespace WebTopNative
                 // Keep the default icon if extraction fails.
             }
 
-            _menu = new MenuStrip();
-            var settingsItem = new ToolStripMenuItem("Settings");
-            settingsItem.DropDownItems.Add("Appearance...", null, (_, __) => OpenSettings());
-            settingsItem.DropDownItems.Add("Zoom in", null, (_, __) => ChangeZoom(10));
-            settingsItem.DropDownItems.Add("Zoom out", null, (_, __) => ChangeZoom(-10));
-            settingsItem.DropDownItems.Add("Automatic zoom", null, (_, __) => ResetZoom());
-            settingsItem.DropDownItems.Add("Check for updates", null, async (_, __) => await CheckForUpdatesAsync(true));
-            settingsItem.DropDownItems.Add("Save page structure...", null, async (_, __) => await SavePageStructureAsync());
-            _menu.Items.Add(settingsItem);
-
-            var viewItem = new ToolStripMenuItem("View");
-            viewItem.DropDownItems.Add("Normal", null, (_, __) => SetGlass(false));
-            viewItem.DropDownItems.Add("Glass", null, (_, __) => SetGlass(true));
-            _menu.Items.Add(viewItem);
-            MainMenuStrip = _menu;
+            _menu = new MenuStrip { Visible = false };
 
             _webView = new WebView2
             {
@@ -78,16 +65,7 @@ namespace WebTopNative
             };
 
             _errorPanel = BuildErrorPanel();
-            _overlay = new Label
-            {
-                AutoSize = true,
-                Visible = false,
-                BackColor = Color.FromArgb(180, 16, 32, 40),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 8.5f),
-                Padding = new Padding(6, 3, 6, 3),
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Right
-            };
+            _overlay = new Label { Visible = false };
             _pollTimer = new Timer { Interval = 180000 };
             _pollTimer.Tick += async (_, __) => await PollCountsAsync();
             _pingTimer = new Timer { Interval = 5000 };
@@ -95,9 +73,6 @@ namespace WebTopNative
 
             Controls.Add(_webView);
             Controls.Add(_errorPanel);
-            Controls.Add(_overlay);
-            Controls.Add(_menu);
-            _overlay.BringToFront();
 
             RestoreWindowState();
             HandleCreated += (_, __) => NativeChrome.Apply(this);
@@ -112,7 +87,6 @@ namespace WebTopNative
                 }
 
                 ApplyZoom();
-                PlaceOverlay();
             };
         }
 
@@ -218,7 +192,14 @@ namespace WebTopNative
             _notify.SettingsRequested += (_, __) =>
             {
                 RestoreFromTray();
-                OpenSettings();
+                if (_webView.CoreWebView2 != null)
+                {
+                    _ = _webView.CoreWebView2.ExecuteScriptAsync("window.__webtopNativeOpenPanel && window.__webtopNativeOpenPanel();");
+                }
+                else
+                {
+                    OpenSettings();
+                }
             };
             _notify.QuitRequested += (_, __) => QuitApp();
             _notify.NotificationActivated += (_, __) =>
@@ -338,6 +319,7 @@ namespace WebTopNative
             {
                 await ApplyThemeAsync();
                 await SyncFpsProbeAsync();
+                await PushHostStateAsync();
                 await PollCountsAsync();
             };
 
@@ -423,13 +405,24 @@ namespace WebTopNative
             try
             {
                 var json = e.TryGetWebMessageAsString();
+                if (json.IndexOf("\"type\"", StringComparison.Ordinal) >= 0)
+                {
+                    HandlePanelMessage(json);
+                    return;
+                }
+
                 if (json.IndexOf("\"fps\"", StringComparison.Ordinal) >= 0)
                 {
                     var match = Regex.Match(json, "\"fps\"\\s*:\\s*(\\d+)");
+                    var worst = Regex.Match(json, "\"worstMs\"\\s*:\\s*([0-9.]+)");
+                    var low = Regex.Match(json, "\"low1Ms\"\\s*:\\s*([0-9.]+)");
                     if (match.Success)
                     {
                         _lastFps = int.Parse(match.Groups[1].Value);
-                        UpdateOverlay();
+                        _fpsDetail = "FPS " + _lastFps;
+                        if (worst.Success) _fpsDetail += "  worst " + worst.Groups[1].Value + " ms";
+                        if (low.Success) _fpsDetail += "  1% " + low.Groups[1].Value + " ms";
+                        _ = PushHostStateAsync();
                     }
                     return;
                 }
@@ -833,26 +826,136 @@ namespace WebTopNative
 
         private void UpdateOverlay()
         {
-            if (!_settings.ShowFps && !_settings.ShowPing)
+            _ = PushHostStateAsync();
+        }
+
+        private async System.Threading.Tasks.Task PushHostStateAsync()
+        {
+            if (_webView.CoreWebView2 == null)
             {
-                _overlay.Visible = false;
                 return;
             }
 
-            var parts = new System.Collections.Generic.List<string>();
-            if (_settings.ShowFps) parts.Add("FPS " + _lastFps);
-            if (_settings.ShowPing) parts.Add("Ping " + _lastPing);
-            _overlay.Text = string.Join("   ", parts);
-            _overlay.Visible = true;
-            _overlay.BringToFront();
-            PlaceOverlay();
+            var fpsText = _settings.ShowFps ? _fpsDetail : "";
+            var pingText = _settings.ShowPing ? "Ping " + _lastPing : "";
+            var json = "{"
+                + "\"themeEnabled\":" + (_settings.ThemeEnabled ? "true" : "false") + ","
+                + "\"wallpaper\":\"" + _settings.Wallpaper + "\","
+                + "\"opacity\":" + _settings.Opacity + ","
+                + "\"blurEnabled\":" + (_settings.BlurEnabled ? "true" : "false") + ","
+                + "\"showFps\":" + (_settings.ShowFps ? "true" : "false") + ","
+                + "\"showPing\":" + (_settings.ShowPing ? "true" : "false") + ","
+                + "\"notificationsEnabled\":" + (_settings.NotificationsEnabled ? "true" : "false") + ","
+                + "\"keepRunningInTray\":" + (_settings.KeepRunningInTray ? "true" : "false") + ","
+                + "\"checkUpdatesAutomatically\":" + (_settings.CheckUpdatesAutomatically ? "true" : "false") + ","
+                + "\"sound\":\"" + _settings.Sound + "\","
+                + "\"version\":\"" + UpdateService.CurrentVersion + "\","
+                + "\"fpsText\":\"" + fpsText + "\","
+                + "\"pingText\":\"" + pingText + "\""
+                + "}";
+            try
+            {
+                await _webView.CoreWebView2.ExecuteScriptAsync(
+                    "window.__webtopNativePanelApply && window.__webtopNativePanelApply(" + json + ");");
+            }
+            catch { }
         }
 
-        private void PlaceOverlay()
+        private void HandlePanelMessage(string json)
         {
-            if (!_overlay.Visible) return;
-            _overlay.Left = Math.Max(8, ClientSize.Width - _overlay.Width - 16);
-            _overlay.Top = Math.Max(8, ClientSize.Height - _overlay.Height - 16);
+            if (json.IndexOf("panelReady", StringComparison.Ordinal) >= 0)
+            {
+                _ = PushHostStateAsync();
+                return;
+            }
+
+            if (json.IndexOf("\"settings\"", StringComparison.Ordinal) >= 0)
+            {
+                _settings.ThemeEnabled = json.IndexOf("\"themeEnabled\":true", StringComparison.Ordinal) >= 0;
+                _settings.BlurEnabled = json.IndexOf("\"blurEnabled\":true", StringComparison.Ordinal) >= 0;
+                _settings.ShowFps = json.IndexOf("\"showFps\":true", StringComparison.Ordinal) >= 0;
+                _settings.ShowPing = json.IndexOf("\"showPing\":true", StringComparison.Ordinal) >= 0;
+                _settings.NotificationsEnabled = json.IndexOf("\"notificationsEnabled\":true", StringComparison.Ordinal) >= 0;
+                _settings.KeepRunningInTray = json.IndexOf("\"keepRunningInTray\":true", StringComparison.Ordinal) >= 0;
+                _settings.CheckUpdatesAutomatically = json.IndexOf("\"checkUpdatesAutomatically\":true", StringComparison.Ordinal) >= 0;
+                var opacity = Regex.Match(json, "\"opacity\"\\s*:\\s*(\\d+)");
+                if (opacity.Success) _settings.Opacity = int.Parse(opacity.Groups[1].Value);
+                var wallpaper = Regex.Match(json, "\"wallpaper\"\\s*:\\s*\"([^\"]+)\"");
+                if (wallpaper.Success) _settings.Wallpaper = wallpaper.Groups[1].Value;
+                var sound = Regex.Match(json, "\"sound\"\\s*:\\s*\"([^\"]+)\"");
+                if (sound.Success) _settings.Sound = sound.Groups[1].Value;
+                _settings.Save(_settingsFile);
+                _ = ApplyThemeAsync();
+                _ = SyncFpsProbeAsync();
+                UpdatePingTimer();
+                _ = PushHostStateAsync();
+                return;
+            }
+
+            if (json.IndexOf("chooseImage", StringComparison.Ordinal) >= 0)
+            {
+                var path = ThemeHost.PickImage(this);
+                if (path != null)
+                {
+                    _settings.CustomWallpaper = path;
+                    _settings.Wallpaper = "custom";
+                    _settings.Save(_settingsFile);
+                    _ = ApplyThemeAsync();
+                    _ = PushHostStateAsync();
+                }
+                return;
+            }
+
+            if (json.IndexOf("chooseSound", StringComparison.Ordinal) >= 0)
+            {
+                using (var dialog = new OpenFileDialog())
+                {
+                    dialog.Filter = "Wave files|*.wav";
+                    if (dialog.ShowDialog(this) == DialogResult.OK)
+                    {
+                        _settings.CustomSound = dialog.FileName;
+                        _settings.Sound = "custom";
+                        _settings.Save(_settingsFile);
+                    }
+                }
+                return;
+            }
+
+            if (json.IndexOf("previewSound", StringComparison.Ordinal) >= 0)
+            {
+                _notify?.PlaySound();
+                return;
+            }
+
+            if (json.IndexOf("testNotify", StringComparison.Ordinal) >= 0)
+            {
+                _notify?.Show("WebTop Native", "This is a test notification.");
+                return;
+            }
+
+            if (json.IndexOf("checkUpdates", StringComparison.Ordinal) >= 0)
+            {
+                _ = CheckForUpdatesAsync(true);
+                return;
+            }
+
+            if (json.IndexOf("saveStructure", StringComparison.Ordinal) >= 0)
+            {
+                _ = SavePageStructureAsync();
+                return;
+            }
+
+            if (json.IndexOf("zoomAuto", StringComparison.Ordinal) >= 0)
+            {
+                ResetZoom();
+                return;
+            }
+
+            if (json.IndexOf("\"zoom\"", StringComparison.Ordinal) >= 0)
+            {
+                var delta = Regex.Match(json, "\"delta\"\\s*:\\s*(-?\\d+)");
+                if (delta.Success) ChangeZoom(int.Parse(delta.Groups[1].Value));
+            }
         }
 
         private static Size ClampToScreen(Size size)

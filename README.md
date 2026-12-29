@@ -60,7 +60,9 @@ That copies the app to `~/.local/bin` and adds a menu entry. You can also run `.
 
 ## Themes
 
-The app starts in Normal. Open Settings, or use View, to switch to Glass. Glass keeps the WebTop layout and only changes colors, so the wallpaper can show through the header, drawer, and cards. Pick a built-in wallpaper or your own image. Blur is optional because it is slower on some laptops.
+The app starts in Normal. Click the small S button in the corner of the page to open settings. From there you can switch to Glass, pick a wallpaper, and turn on the FPS or ping counter. Glass keeps the WebTop layout and only changes colors. Blur is optional because it is slower on some laptops.
+
+If the page has not loaded, Settings in the tray menu still opens a normal window.
 
 Settings also has Save page structure. That file lists tags, class names, and sizes only. It does not include message text, names, or grades.
 

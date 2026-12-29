@@ -315,7 +315,7 @@ class WebTopWindow(Gtk.Window):
 
     def _install_user_content(self) -> None:
         manager = self.webview.get_user_content_manager()
-        source = read_shared("glass.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js")
+        source = read_shared("glass.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js") + "\n" + read_shared("panel.js")
         if source.strip():
             script = WebKit2.UserScript.new(
                 source,
