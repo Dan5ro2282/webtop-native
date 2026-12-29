@@ -11,6 +11,7 @@ namespace WebTopNative
         private readonly Action _onPreviewSound;
         private readonly Action _onTestNotification;
         private readonly Action _onCheckUpdates;
+        private readonly Action _onSaveStructure;
         private bool _ready;
 
         private readonly CheckBox _themeBox;
@@ -32,13 +33,15 @@ namespace WebTopNative
             Action onChanged,
             Action onPreviewSound,
             Action onTestNotification,
-            Action onCheckUpdates)
+            Action onCheckUpdates,
+            Action onSaveStructure)
         {
             _settings = settings;
             _onChanged = onChanged;
             _onPreviewSound = onPreviewSound;
             _onTestNotification = onTestNotification;
             _onCheckUpdates = onCheckUpdates;
+            _onSaveStructure = onSaveStructure;
 
             Text = "WebTop Native settings";
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -49,13 +52,31 @@ namespace WebTopNative
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Color.FromArgb(240, 253, 255);
 
+            var designLabel = new Label { Text = "Design", Left = 20, Top = 18, Width = 80 };
+            var designBox = new ComboBox
+            {
+                Left = 120,
+                Top = 14,
+                Width = 140,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            designBox.Items.AddRange(new object[] { "Normal", "Glass" });
+            designBox.SelectedIndex = settings.ThemeEnabled ? 1 : 0;
+            designBox.SelectedIndexChanged += (_, __) =>
+            {
+                _themeBox.Checked = designBox.SelectedIndex == 1;
+            };
+            Controls.Add(designLabel);
+            Controls.Add(designBox);
+
             _themeBox = new CheckBox
             {
                 Text = "Use the glass theme",
                 Left = 20,
                 Top = 16,
                 Width = 240,
-                Checked = settings.ThemeEnabled
+                Checked = settings.ThemeEnabled,
+                Visible = false
             };
             _themeBox.CheckedChanged += (_, __) => Push();
 
@@ -79,7 +100,15 @@ namespace WebTopNative
             };
             _wallpaperBox.Items.AddRange(new object[] { "Lagoon", "Dusk", "Sand", "Night", "Custom image" });
             _wallpaperBox.SelectedIndex = IndexFor(settings.Wallpaper);
-            _wallpaperBox.SelectedIndexChanged += (_, __) => Push();
+            _wallpaperBox.SelectedIndexChanged += (_, __) =>
+            {
+                if (_wallpaperBox.SelectedIndex == 4 && string.IsNullOrWhiteSpace(_settings.CustomWallpaper))
+                {
+                    ChooseImage();
+                    return;
+                }
+                Push();
+            };
             var choose = new Button { Text = "Choose image...", Left = 310, Top = 46, Width = 120, Height = 28 };
             choose.Click += (_, __) => ChooseImage();
 
@@ -107,10 +136,10 @@ namespace WebTopNative
                 Left = 100,
                 Top = 140,
                 Width = 250,
-                Minimum = 40,
-                Maximum = 95,
+                Minimum = 30,
+                Maximum = 90,
                 TickFrequency = 5,
-                Value = Math.Max(40, Math.Min(95, settings.Opacity))
+                Value = Math.Max(30, Math.Min(90, settings.Opacity))
             };
             _opacityValue = new Label { Left = 360, Top = 148, Width = 50, Text = settings.Opacity + "%" };
             _opacityBar.ValueChanged += (_, __) =>
@@ -209,6 +238,16 @@ namespace WebTopNative
                 Height = 32,
                 ForeColor = Color.FromArgb(21, 94, 117)
             };
+            var saveStructure = new Button
+            {
+                Text = "Save page structure...",
+                Left = 20,
+                Top = 486,
+                Width = 170,
+                Height = 28
+            };
+            saveStructure.Click += (_, __) => _onSaveStructure();
+            Controls.Add(saveStructure);
 
             var close = new Button
             {

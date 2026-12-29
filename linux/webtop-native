@@ -93,7 +93,7 @@ def find_shared_root() -> str:
     ]
     for path in candidates:
         path = os.path.abspath(path)
-        if os.path.isfile(os.path.join(path, "theme.js")):
+        if os.path.isfile(os.path.join(path, "glass.js")):
             return path
     return os.path.abspath(os.path.join(HERE, "..", "shared"))
 
@@ -315,7 +315,7 @@ class WebTopWindow(Gtk.Window):
 
     def _install_user_content(self) -> None:
         manager = self.webview.get_user_content_manager()
-        source = read_shared("theme.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js")
+        source = read_shared("glass.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js")
         if source.strip():
             script = WebKit2.UserScript.new(
                 source,
@@ -340,7 +340,7 @@ class WebTopWindow(Gtk.Window):
             "themeEnabled": bool(self.settings.get("themeEnabled", False)),
             "blurEnabled": bool(self.settings.get("blurEnabled", False)),
             "blur": int(self.settings.get("blur", 8)),
-            "cssText": read_shared("theme.css"),
+            "opacity": int(self.settings.get("opacity", 55)) / 100.0,
             "wallpaperDataUrl": to_data_url(wallpaper_path(self.settings))
             if self.settings.get("themeEnabled", False)
             else "",

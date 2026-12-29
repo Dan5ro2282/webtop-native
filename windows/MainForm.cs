@@ -57,12 +57,18 @@ namespace WebTopNative
 
             _menu = new MenuStrip();
             var settingsItem = new ToolStripMenuItem("Settings");
-            settingsItem.DropDownItems.Add("Theme and wallpaper...", null, (_, __) => OpenSettings());
+            settingsItem.DropDownItems.Add("Appearance...", null, (_, __) => OpenSettings());
             settingsItem.DropDownItems.Add("Zoom in", null, (_, __) => ChangeZoom(10));
             settingsItem.DropDownItems.Add("Zoom out", null, (_, __) => ChangeZoom(-10));
             settingsItem.DropDownItems.Add("Automatic zoom", null, (_, __) => ResetZoom());
             settingsItem.DropDownItems.Add("Check for updates", null, async (_, __) => await CheckForUpdatesAsync(true));
+            settingsItem.DropDownItems.Add("Save page structure...", null, async (_, __) => await SavePageStructureAsync());
             _menu.Items.Add(settingsItem);
+
+            var viewItem = new ToolStripMenuItem("View");
+            viewItem.DropDownItems.Add("Normal", null, (_, __) => SetGlass(false));
+            viewItem.DropDownItems.Add("Glass", null, (_, __) => SetGlass(true));
+            _menu.Items.Add(viewItem);
             MainMenuStrip = _menu;
 
             _webView = new WebView2
@@ -591,6 +597,54 @@ namespace WebTopNative
             QuitApp();
         }
 
+        private void SetGlass(bool enabled)
+        {
+            _settings.ThemeEnabled = enabled;
+            _settings.Save(_settingsFile);
+            _ = ApplyThemeAsync();
+        }
+
+        private async System.Threading.Tasks.Task SavePageStructureAsync()
+        {
+            if (_webView.CoreWebView2 == null)
+            {
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                this,
+                "This saves the page structure only: tags, ids, class names, roles, colors, and sizes.\n\nIt does not include message text, names, grades, input values, or links with query strings.",
+                "Save page structure",
+                MessageBoxButtons.OKCancel,
+                MessageBoxIcon.Information);
+            if (confirm != DialogResult.OK)
+            {
+                return;
+            }
+
+            try
+            {
+                var raw = await _webView.CoreWebView2.ExecuteScriptAsync(
+                    "window.__webtopNativeDumpStructure ? JSON.stringify(window.__webtopNativeDumpStructure()) : '[]'");
+                var json = System.Text.RegularExpressions.Regex.Unescape(raw.Trim('"'));
+                using (var dialog = new SaveFileDialog())
+                {
+                    dialog.Title = "Save page structure";
+                    dialog.Filter = "JSON file|*.json";
+                    dialog.FileName = "webtop-page-structure.json";
+                    if (dialog.ShowDialog(this) == DialogResult.OK)
+                    {
+                        File.WriteAllText(dialog.FileName, json);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not save the page structure.\n\n" + ex.Message, "WebTop Native",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
         private void OpenSettings()
         {
             if (_settingsForm != null && !_settingsForm.IsDisposed)
@@ -611,7 +665,8 @@ namespace WebTopNative
                 },
                 () => _notify?.PlaySound(),
                 () => _notify?.Show("WebTop Native", "This is a test notification."),
-                async () => await CheckForUpdatesAsync(true));
+                async () => await CheckForUpdatesAsync(true),
+                async () => await SavePageStructureAsync());
             _settingsForm.FormClosed += (_, __) => _settingsForm = null;
             _settingsForm.Show(this);
         }

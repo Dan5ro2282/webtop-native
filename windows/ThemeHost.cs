@@ -19,7 +19,7 @@ namespace WebTopNative
 
             foreach (var candidate in candidates)
             {
-                if (File.Exists(Path.Combine(candidate, "theme.js")))
+                if (File.Exists(Path.Combine(candidate, "glass.js")))
                 {
                     return candidate;
                 }
@@ -53,6 +53,41 @@ namespace WebTopNative
             return File.Exists(fallback) ? fallback : "";
         }
 
+        public static string PrepareWallpaper(AppSettings settings, string dataFolder)
+        {
+            var source = WallpaperPath(settings, dataFolder);
+            if (string.IsNullOrWhiteSpace(source) || !File.Exists(source))
+            {
+                return "";
+            }
+
+            try
+            {
+                Directory.CreateDirectory(dataFolder);
+                var cached = Path.Combine(dataFolder, "wallpaper-cache.jpg");
+                using (var image = System.Drawing.Image.FromFile(source))
+                {
+                    var width = image.Width;
+                    var height = image.Height;
+                    var scale = Math.Min(1.0, 1920.0 / Math.Max(width, height));
+                    var targetW = Math.Max(1, (int)Math.Round(width * scale));
+                    var targetH = Math.Max(1, (int)Math.Round(height * scale));
+                    using (var bitmap = new System.Drawing.Bitmap(targetW, targetH))
+                    using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+                    {
+                        graphics.DrawImage(image, 0, 0, targetW, targetH);
+                        bitmap.Save(cached, System.Drawing.Imaging.ImageFormat.Jpeg);
+                    }
+                }
+
+                return cached;
+            }
+            catch
+            {
+                return source;
+            }
+        }
+
         public static string ToDataUrl(string path)
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
@@ -72,13 +107,12 @@ namespace WebTopNative
 
         public static string BuildApplyScript(AppSettings settings, string dataFolder)
         {
-            var css = ReadShared("theme.css");
-            var dataUrl = settings.ThemeEnabled ? ToDataUrl(WallpaperPath(settings, dataFolder)) : "";
+            var dataUrl = settings.ThemeEnabled ? ToDataUrl(PrepareWallpaper(settings, dataFolder)) : "";
             var json = "{"
                 + "\"themeEnabled\":" + (settings.ThemeEnabled ? "true" : "false") + ","
                 + "\"blurEnabled\":" + (settings.BlurEnabled ? "true" : "false") + ","
                 + "\"blur\":" + settings.Blur + ","
-                + "\"cssText\":" + ToJsString(css) + ","
+                + "\"opacity\":" + (settings.Opacity / 100.0).ToString(System.Globalization.CultureInfo.InvariantCulture) + ","
                 + "\"wallpaperDataUrl\":" + ToJsString(dataUrl)
                 + "}";
             return "window.__webtopNativeApplyTheme && window.__webtopNativeApplyTheme(" + json + ");";
@@ -86,7 +120,7 @@ namespace WebTopNative
 
         public static string BuildBootstrapScript()
         {
-            return ReadShared("theme.js") + "\n" + ReadShared("notify.js") + "\n" + ReadShared("fps.js");
+            return ReadShared("glass.js") + "\n" + ReadShared("notify.js") + "\n" + ReadShared("fps.js");
         }
 
         public static string? PickImage(IWin32Window owner)

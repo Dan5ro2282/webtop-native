@@ -12,7 +12,7 @@ namespace WebTopNative
         public string Wallpaper = "lagoon";
         public string CustomWallpaper = "";
         public int Blur = 8;
-        public int Opacity = 86;
+        public int Opacity = 55;
         public int ZoomPercent = 100;
         public bool ManualZoom = false;
         public bool NotificationsEnabled = true;
@@ -77,7 +77,7 @@ namespace WebTopNative
                             settings.Blur = Clamp(ParseInt(value, 12), 0, 40);
                             break;
                         case "opacity":
-                            settings.Opacity = Clamp(ParseInt(value, 74), 20, 90);
+                            settings.Opacity = Clamp(ParseInt(value, 55), 30, 90);
                             break;
                         case "zoom":
                             settings.ZoomPercent = Clamp(ParseInt(value, 100), 50, 200);
