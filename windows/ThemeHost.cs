@@ -19,7 +19,7 @@ namespace WebTopNative
 
             foreach (var candidate in candidates)
             {
-                if (File.Exists(Path.Combine(candidate, "layout.js")))
+                if (File.Exists(Path.Combine(candidate, "theme.js")))
                 {
                     return candidate;
                 }
@@ -76,8 +76,8 @@ namespace WebTopNative
             var dataUrl = settings.ThemeEnabled ? ToDataUrl(WallpaperPath(settings, dataFolder)) : "";
             var json = "{"
                 + "\"themeEnabled\":" + (settings.ThemeEnabled ? "true" : "false") + ","
+                + "\"blurEnabled\":" + (settings.BlurEnabled ? "true" : "false") + ","
                 + "\"blur\":" + settings.Blur + ","
-                + "\"opacity\":" + (settings.Opacity / 100.0).ToString(System.Globalization.CultureInfo.InvariantCulture) + ","
                 + "\"cssText\":" + ToJsString(css) + ","
                 + "\"wallpaperDataUrl\":" + ToJsString(dataUrl)
                 + "}";
@@ -86,7 +86,7 @@ namespace WebTopNative
 
         public static string BuildBootstrapScript()
         {
-            return ReadShared("layout.js") + "\n" + ReadShared("theme.js") + "\n" + ReadShared("notify.js");
+            return ReadShared("theme.js") + "\n" + ReadShared("notify.js") + "\n" + ReadShared("fps.js");
         }
 
         public static string? PickImage(IWin32Window owner)

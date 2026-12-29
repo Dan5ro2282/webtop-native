@@ -25,11 +25,11 @@
     if (cssText) {
       style.textContent = cssText;
     }
-    return style;
   }
 
   function clearTheme() {
     document.documentElement.classList.remove("wt-theme");
+    document.documentElement.classList.remove("wt-blur");
     var wall = document.getElementById("wt-wallpaper");
     if (wall && wall.parentNode) {
       wall.parentNode.removeChild(wall);
@@ -47,18 +47,16 @@
         clearTheme();
         return;
       }
-      if (settings.cssText) {
-        ensureStyle(settings.cssText);
-      } else {
-        ensureStyle();
-      }
+      ensureStyle(settings.cssText || "");
       document.documentElement.classList.add("wt-theme");
+      if (settings.blurEnabled) {
+        document.documentElement.classList.add("wt-blur");
+      } else {
+        document.documentElement.classList.remove("wt-blur");
+      }
       var blur = Number(settings.blur);
-      var opacity = Number(settings.opacity);
-      if (!isFinite(blur)) blur = 18;
-      if (!isFinite(opacity)) opacity = 0.58;
+      if (!isFinite(blur)) blur = 8;
       document.documentElement.style.setProperty("--wt-blur", blur + "px");
-      document.documentElement.style.setProperty("--wt-glass", String(Math.max(0.2, Math.min(0.9, opacity))));
       var wall = ensureWallpaper();
       if (settings.wallpaperDataUrl) {
         wall.style.backgroundImage = "url('" + settings.wallpaperDataUrl + "')";

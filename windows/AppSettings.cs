@@ -7,19 +7,24 @@ namespace WebTopNative
 {
     internal sealed class AppSettings
     {
-        public bool ThemeEnabled = true;
+        public bool ThemeEnabled = false;
+        public bool BlurEnabled = false;
         public string Wallpaper = "lagoon";
         public string CustomWallpaper = "";
-        public int Blur = 12;
-        public int Opacity = 74;
+        public int Blur = 8;
+        public int Opacity = 86;
         public int ZoomPercent = 100;
+        public bool ManualZoom = false;
         public bool NotificationsEnabled = true;
         public bool KeepRunningInTray = true;
         public bool CheckUpdatesAutomatically = true;
+        public bool ShowFps = false;
+        public bool ShowPing = false;
         public string Sound = "notify";
         public string CustomSound = "";
         public int LastMailCount = -1;
         public int LastBellCount = -1;
+        public bool LayoutFixApplied = false;
 
         public static AppSettings Load(string path)
         {
@@ -46,6 +51,21 @@ namespace WebTopNative
                     {
                         case "theme":
                             settings.ThemeEnabled = value != "0";
+                            break;
+                        case "blurOn":
+                            settings.BlurEnabled = value == "1";
+                            break;
+                        case "manualZoom":
+                            settings.ManualZoom = value == "1";
+                            break;
+                        case "fps":
+                            settings.ShowFps = value == "1";
+                            break;
+                        case "ping":
+                            settings.ShowPing = value == "1";
+                            break;
+                        case "layoutFix":
+                            settings.LayoutFixApplied = value == "1";
                             break;
                         case "wallpaper":
                             settings.Wallpaper = string.IsNullOrWhiteSpace(value) ? "lagoon" : value;
@@ -91,6 +111,15 @@ namespace WebTopNative
                 // Keep defaults if the file is unreadable.
             }
 
+            if (!settings.LayoutFixApplied)
+            {
+                // v1.2 layout CSS broke the real page. Start 1.3 with the theme off.
+                settings.ThemeEnabled = false;
+                settings.BlurEnabled = false;
+                settings.ManualZoom = false;
+                settings.LayoutFixApplied = true;
+            }
+
             return settings;
         }
 
@@ -101,18 +130,23 @@ namespace WebTopNative
                 Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
                 var text = new StringBuilder();
                 text.AppendLine("theme=" + (ThemeEnabled ? "1" : "0"));
+                text.AppendLine("blurOn=" + (BlurEnabled ? "1" : "0"));
                 text.AppendLine("wallpaper=" + Wallpaper);
                 text.AppendLine("custom=" + CustomWallpaper);
                 text.AppendLine("blur=" + Blur.ToString(CultureInfo.InvariantCulture));
                 text.AppendLine("opacity=" + Opacity.ToString(CultureInfo.InvariantCulture));
                 text.AppendLine("zoom=" + ZoomPercent.ToString(CultureInfo.InvariantCulture));
+                text.AppendLine("manualZoom=" + (ManualZoom ? "1" : "0"));
                 text.AppendLine("notifications=" + (NotificationsEnabled ? "1" : "0"));
                 text.AppendLine("tray=" + (KeepRunningInTray ? "1" : "0"));
                 text.AppendLine("autoupdate=" + (CheckUpdatesAutomatically ? "1" : "0"));
+                text.AppendLine("fps=" + (ShowFps ? "1" : "0"));
+                text.AppendLine("ping=" + (ShowPing ? "1" : "0"));
                 text.AppendLine("sound=" + Sound);
                 text.AppendLine("customSound=" + CustomSound);
                 text.AppendLine("lastMail=" + LastMailCount.ToString(CultureInfo.InvariantCulture));
                 text.AppendLine("lastBell=" + LastBellCount.ToString(CultureInfo.InvariantCulture));
+                text.AppendLine("layoutFix=1");
                 File.WriteAllText(path, text.ToString());
             }
             catch

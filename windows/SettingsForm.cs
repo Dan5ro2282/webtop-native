@@ -14,11 +14,16 @@ namespace WebTopNative
         private bool _ready;
 
         private readonly CheckBox _themeBox;
+        private readonly CheckBox _blurBox;
         private readonly ComboBox _wallpaperBox;
         private readonly TrackBar _blurBar;
         private readonly TrackBar _opacityBar;
+        private readonly Label _blurValue;
+        private readonly Label _opacityValue;
         private readonly CheckBox _notifyBox;
         private readonly CheckBox _trayBox;
+        private readonly CheckBox _fpsBox;
+        private readonly CheckBox _pingBox;
         private readonly ComboBox _soundBox;
         private readonly CheckBox _autoUpdateBox;
 
@@ -35,235 +40,209 @@ namespace WebTopNative
             _onTestNotification = onTestNotification;
             _onCheckUpdates = onCheckUpdates;
 
-            Text = "Settings";
+            Text = "WebTop Native settings";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(520, 400);
-            Font = new Font("Segoe UI", 9f);
-            BackColor = SystemColors.Control;
-            ShowInTaskbar = false;
-
-            var tabs = new TabControl
-            {
-                Left = 12,
-                Top = 12,
-                Width = 496,
-                Height = 340
-            };
-
-            var appearance = new TabPage("Appearance");
-            var notifications = new TabPage("Notifications");
-            var updates = new TabPage("Updates");
-            var about = new TabPage("About");
+            ClientSize = new Size(460, 560);
+            Font = new Font("Segoe UI", 9.5f);
+            BackColor = Color.FromArgb(240, 253, 255);
 
             _themeBox = new CheckBox
             {
-                Text = "Use the glass theme on WebTop pages",
-                Left = 16,
-                Top = 18,
-                Width = 320,
+                Text = "Use the glass theme",
+                Left = 20,
+                Top = 16,
+                Width = 240,
                 Checked = settings.ThemeEnabled
             };
             _themeBox.CheckedChanged += (_, __) => Push();
 
-            appearance.Controls.Add(_themeBox);
-            appearance.Controls.Add(new Label { Text = "Wallpaper", Left = 16, Top = 56, Width = 90 });
+            _blurBox = new CheckBox
+            {
+                Text = "Blur (slower)",
+                Left = 270,
+                Top = 16,
+                Width = 150,
+                Checked = settings.BlurEnabled
+            };
+            _blurBox.CheckedChanged += (_, __) => Push();
+
+            var wallpaperLabel = new Label { Text = "Wallpaper", Left = 20, Top = 52, Width = 100 };
             _wallpaperBox = new ComboBox
             {
                 Left = 120,
-                Top = 52,
-                Width = 200,
+                Top = 48,
+                Width = 180,
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _wallpaperBox.Items.AddRange(new object[] { "Lagoon", "Dusk", "Sand", "Night", "Custom image" });
             _wallpaperBox.SelectedIndex = IndexFor(settings.Wallpaper);
             _wallpaperBox.SelectedIndexChanged += (_, __) => Push();
-            var chooseImage = new Button { Text = "Choose image...", Left = 332, Top = 50, Width = 120, Height = 26 };
-            chooseImage.Click += (_, __) => ChooseImage();
-            appearance.Controls.Add(_wallpaperBox);
-            appearance.Controls.Add(chooseImage);
+            var choose = new Button { Text = "Choose image...", Left = 310, Top = 46, Width = 120, Height = 28 };
+            choose.Click += (_, __) => ChooseImage();
 
-            appearance.Controls.Add(new Label { Text = "Blur", Left = 16, Top = 104, Width = 90 });
+            var blurLabel = new Label { Text = "Blur", Left = 20, Top = 96, Width = 80 };
             _blurBar = new TrackBar
             {
-                Left = 110,
-                Top = 96,
-                Width = 280,
+                Left = 100,
+                Top = 88,
+                Width = 250,
                 Minimum = 0,
-                Maximum = 40,
-                TickFrequency = 5,
-                Value = settings.Blur
+                Maximum = 24,
+                TickFrequency = 4,
+                Value = Math.Max(0, Math.Min(24, settings.Blur))
             };
-            _blurBar.ValueChanged += (_, __) => Push();
-            appearance.Controls.Add(_blurBar);
+            _blurValue = new Label { Left = 360, Top = 96, Width = 50, Text = settings.Blur.ToString() };
+            _blurBar.ValueChanged += (_, __) =>
+            {
+                _blurValue.Text = _blurBar.Value.ToString();
+                Push();
+            };
 
-            appearance.Controls.Add(new Label { Text = "Glass", Left = 16, Top = 160, Width = 90 });
+            var opacityLabel = new Label { Text = "Glass", Left = 20, Top = 148, Width = 80 };
             _opacityBar = new TrackBar
             {
-                Left = 110,
-                Top = 152,
-                Width = 280,
-                Minimum = 20,
-                Maximum = 90,
+                Left = 100,
+                Top = 140,
+                Width = 250,
+                Minimum = 40,
+                Maximum = 95,
                 TickFrequency = 5,
-                Value = settings.Opacity
+                Value = Math.Max(40, Math.Min(95, settings.Opacity))
             };
-            _opacityBar.ValueChanged += (_, __) => Push();
-            appearance.Controls.Add(_opacityBar);
-            appearance.Controls.Add(new Label
+            _opacityValue = new Label { Left = 360, Top = 148, Width = 50, Text = settings.Opacity + "%" };
+            _opacityBar.ValueChanged += (_, __) =>
             {
-                Text = "The theme only changes the WebTop page. This window stays a normal Windows dialog.",
-                Left = 16,
-                Top = 210,
-                Width = 440,
-                Height = 36
-            });
+                _opacityValue.Text = _opacityBar.Value + "%";
+                Push();
+            };
 
             _notifyBox = new CheckBox
             {
-                Text = "Show a notification when new messages or alerts arrive",
-                Left = 16,
-                Top = 18,
-                Width = 420,
+                Text = "Notify me about new mail and alerts",
+                Left = 20,
+                Top = 196,
+                Width = 320,
                 Checked = settings.NotificationsEnabled
             };
             _notifyBox.CheckedChanged += (_, __) => Push();
+
             _trayBox = new CheckBox
             {
-                Text = "Keep running in the tray when the window is closed",
-                Left = 16,
-                Top = 48,
-                Width = 420,
+                Text = "Keep running in tray",
+                Left = 20,
+                Top = 224,
+                Width = 240,
                 Checked = settings.KeepRunningInTray
             };
             _trayBox.CheckedChanged += (_, __) => Push();
-            notifications.Controls.Add(_notifyBox);
-            notifications.Controls.Add(_trayBox);
-            notifications.Controls.Add(new Label { Text = "Sound", Left = 16, Top = 92, Width = 90 });
+
+            var soundLabel = new Label { Text = "Sound", Left = 20, Top = 260, Width = 80 };
             _soundBox = new ComboBox
             {
                 Left = 120,
-                Top = 88,
-                Width = 200,
+                Top = 256,
+                Width = 180,
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _soundBox.Items.AddRange(new object[]
             {
-                "Windows Notify",
-                "Windows Ding",
-                "Chimes",
-                "Exclamation",
-                "Asterisk",
-                "Custom .wav file",
-                "Silent"
+                "Windows Notify", "Windows Ding", "Chimes", "Exclamation", "Asterisk", "Custom .wav file", "Silent"
             });
             _soundBox.SelectedIndex = SoundIndex(settings.Sound);
             _soundBox.SelectedIndexChanged += (_, __) => Push();
-            var chooseSound = new Button { Text = "Choose .wav file...", Left = 332, Top = 86, Width = 120, Height = 26 };
+            var chooseSound = new Button { Text = "Choose .wav...", Left = 310, Top = 254, Width = 120, Height = 28 };
             chooseSound.Click += (_, __) => ChooseSound();
-            var preview = new Button { Text = "Preview", Left = 120, Top = 126, Width = 90, Height = 26 };
+            var preview = new Button { Text = "Preview", Left = 120, Top = 292, Width = 90, Height = 28 };
             preview.Click += (_, __) => _onPreviewSound();
-            var test = new Button { Text = "Send test notification", Left = 220, Top = 126, Width = 160, Height = 26 };
+            var test = new Button { Text = "Send test notification", Left = 220, Top = 292, Width = 170, Height = 28 };
             test.Click += (_, __) => _onTestNotification();
-            notifications.Controls.Add(_soundBox);
-            notifications.Controls.Add(chooseSound);
-            notifications.Controls.Add(preview);
-            notifications.Controls.Add(test);
-            notifications.Controls.Add(new Label
+
+            _fpsBox = new CheckBox
             {
-                Text = "The app checks unread mail and the bell badge while it is open or sitting in the tray.",
-                Left = 16,
-                Top = 172,
-                Width = 440,
-                Height = 36
-            });
+                Text = "Show FPS",
+                Left = 20,
+                Top = 336,
+                Width = 140,
+                Checked = settings.ShowFps
+            };
+            _fpsBox.CheckedChanged += (_, __) => Push();
+            _pingBox = new CheckBox
+            {
+                Text = "Show ping",
+                Left = 180,
+                Top = 336,
+                Width = 140,
+                Checked = settings.ShowPing
+            };
+            _pingBox.CheckedChanged += (_, __) => Push();
 
             _autoUpdateBox = new CheckBox
             {
-                Text = "Check for updates when the app starts",
-                Left = 16,
-                Top = 18,
-                Width = 360,
+                Text = "Check for updates automatically",
+                Left = 20,
+                Top = 372,
+                Width = 280,
                 Checked = settings.CheckUpdatesAutomatically
             };
             _autoUpdateBox.CheckedChanged += (_, __) => Push();
-            var checkNow = new Button { Text = "Check for updates", Left = 16, Top = 56, Width = 150, Height = 28 };
+            var checkNow = new Button { Text = "Check for updates", Left = 310, Top = 368, Width = 120, Height = 28 };
             checkNow.Click += (_, __) => _onCheckUpdates();
-            updates.Controls.Add(_autoUpdateBox);
-            updates.Controls.Add(checkNow);
-            updates.Controls.Add(new Label
-            {
-                Text = "Current version: " + UpdateService.CurrentVersion,
-                Left = 16,
-                Top = 100,
-                Width = 300
-            });
-            updates.Controls.Add(new Label
-            {
-                Text = "Updates are downloaded from the GitHub release page. Your login and settings stay in the app data folder.",
-                Left = 16,
-                Top = 128,
-                Width = 440,
-                Height = 40
-            });
 
-            about.Controls.Add(new Label
+            var hint = new Label
             {
-                Text = "WebTop Native " + UpdateService.CurrentVersion,
-                Left = 16,
-                Top = 18,
-                Width = 300,
-                Font = new Font("Segoe UI", 11f, FontStyle.Bold)
-            });
-            about.Controls.Add(new Label
-            {
-                Text = "A small desktop window for WebTop SmartSchool.\r\nMade by Daniel for students in Israel.\r\n\r\nThis is an unofficial project. It is not affiliated with SmartSchool or the Ministry of Education.",
-                Left = 16,
-                Top = 52,
-                Width = 440,
-                Height = 90
-            });
-            var github = new LinkLabel
-            {
-                Text = "github.com/Dan5ro2282/webtop-native",
-                Left = 16,
-                Top = 150,
-                Width = 300
+                Text = "Ctrl+, opens this window. Ctrl+= / Ctrl+- set zoom. Ctrl+0 returns to automatic zoom.",
+                Left = 20,
+                Top = 412,
+                Width = 420,
+                Height = 36,
+                ForeColor = Color.FromArgb(21, 94, 117)
             };
-            github.LinkClicked += (_, __) =>
+            var version = new Label
             {
-                try
-                {
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = "https://github.com/Dan5ro2282/webtop-native",
-                        UseShellExecute = true
-                    });
-                }
-                catch
-                {
-                    // Ignore browser launch failures.
-                }
+                Text = "Version " + UpdateService.CurrentVersion + ". Unofficial project, not affiliated with SmartSchool.",
+                Left = 20,
+                Top = 450,
+                Width = 420,
+                Height = 32,
+                ForeColor = Color.FromArgb(21, 94, 117)
             };
-            about.Controls.Add(github);
-
-            tabs.TabPages.Add(appearance);
-            tabs.TabPages.Add(notifications);
-            tabs.TabPages.Add(updates);
-            tabs.TabPages.Add(about);
 
             var close = new Button
             {
                 Text = "Close",
-                Left = 418,
-                Top = 362,
+                Left = 340,
+                Top = 516,
                 Width = 90,
                 DialogResult = DialogResult.OK
             };
 
-            Controls.Add(tabs);
+            Controls.Add(_themeBox);
+            Controls.Add(_blurBox);
+            Controls.Add(wallpaperLabel);
+            Controls.Add(_wallpaperBox);
+            Controls.Add(choose);
+            Controls.Add(blurLabel);
+            Controls.Add(_blurBar);
+            Controls.Add(_blurValue);
+            Controls.Add(opacityLabel);
+            Controls.Add(_opacityBar);
+            Controls.Add(_opacityValue);
+            Controls.Add(_notifyBox);
+            Controls.Add(_trayBox);
+            Controls.Add(soundLabel);
+            Controls.Add(_soundBox);
+            Controls.Add(chooseSound);
+            Controls.Add(preview);
+            Controls.Add(test);
+            Controls.Add(_fpsBox);
+            Controls.Add(_pingBox);
+            Controls.Add(_autoUpdateBox);
+            Controls.Add(checkNow);
+            Controls.Add(hint);
+            Controls.Add(version);
             Controls.Add(close);
             AcceptButton = close;
             _ready = true;
@@ -272,11 +251,7 @@ namespace WebTopNative
         private void ChooseImage()
         {
             var path = ThemeHost.PickImage(this);
-            if (path == null)
-            {
-                return;
-            }
-
+            if (path == null) return;
             _settings.CustomWallpaper = path;
             _settings.Wallpaper = "custom";
             _wallpaperBox.SelectedIndex = 4;
@@ -289,11 +264,7 @@ namespace WebTopNative
             {
                 dialog.Title = "Choose a sound";
                 dialog.Filter = "Wave files|*.wav|All files|*.*";
-                if (dialog.ShowDialog(this) != DialogResult.OK)
-                {
-                    return;
-                }
-
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 _settings.CustomSound = dialog.FileName;
                 _settings.Sound = "custom";
                 _soundBox.SelectedIndex = 5;
@@ -303,18 +274,17 @@ namespace WebTopNative
 
         private void Push()
         {
-            if (!_ready)
-            {
-                return;
-            }
-
+            if (!_ready) return;
             _settings.ThemeEnabled = _themeBox.Checked;
+            _settings.BlurEnabled = _blurBox.Checked;
             _settings.Blur = _blurBar.Value;
             _settings.Opacity = _opacityBar.Value;
             _settings.Wallpaper = KeyFor(_wallpaperBox.SelectedIndex);
             _settings.NotificationsEnabled = _notifyBox.Checked;
             _settings.KeepRunningInTray = _trayBox.Checked;
             _settings.Sound = SoundKey(_soundBox.SelectedIndex);
+            _settings.ShowFps = _fpsBox.Checked;
+            _settings.ShowPing = _pingBox.Checked;
             _settings.CheckUpdatesAutomatically = _autoUpdateBox.Checked;
             _onChanged();
         }

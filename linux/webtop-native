@@ -93,7 +93,7 @@ def find_shared_root() -> str:
     ]
     for path in candidates:
         path = os.path.abspath(path)
-        if os.path.isfile(os.path.join(path, "layout.js")):
+        if os.path.isfile(os.path.join(path, "theme.js")):
             return path
     return os.path.abspath(os.path.join(HERE, "..", "shared"))
 
@@ -109,12 +109,14 @@ def read_shared(name: str) -> str:
 
 def default_settings() -> dict:
     return {
-        "themeEnabled": True,
+        "themeEnabled": False,
+        "blurEnabled": False,
         "wallpaper": "lagoon",
         "customWallpaper": "",
-        "blur": 18,
-        "opacity": 58,
+        "blur": 8,
+        "opacity": 86,
         "zoom": 100,
+        "manualZoom": False,
     }
 
 
@@ -130,7 +132,8 @@ def load_settings() -> dict:
     settings["blur"] = max(0, min(40, int(settings.get("blur", 18))))
     settings["opacity"] = max(20, min(90, int(settings.get("opacity", 58))))
     settings["zoom"] = max(50, min(200, int(settings.get("zoom", 100))))
-    settings["themeEnabled"] = bool(settings.get("themeEnabled", True))
+    settings["themeEnabled"] = bool(settings.get("themeEnabled", False))
+    settings["manualZoom"] = bool(settings.get("manualZoom", False))
     return settings
 
 
@@ -175,7 +178,7 @@ class SettingsDialog(Gtk.Dialog):
         box.set_border_width(12)
 
         self.theme = Gtk.CheckButton(label="Use the glass theme")
-        self.theme.set_active(bool(settings.get("themeEnabled", True)))
+        self.theme.set_active(bool(settings.get("themeEnabled", False)))
         self.theme.connect("toggled", self._changed)
         box.pack_start(self.theme, False, False, 0)
 
@@ -304,6 +307,7 @@ class WebTopWindow(Gtk.Window):
         self.webview.connect("load-changed", self._on_load_changed)
         self.connect("key-press-event", self._on_key)
         self.connect("delete-event", self._on_delete)
+        self.connect("configure-event", self._on_configure)
 
         self._restore_window_state()
         self.webview.load_uri(HOME_URL)
@@ -311,7 +315,7 @@ class WebTopWindow(Gtk.Window):
 
     def _install_user_content(self) -> None:
         manager = self.webview.get_user_content_manager()
-        source = read_shared("layout.js") + "\n" + read_shared("theme.js") + "\n" + read_shared("notify.js")
+        source = read_shared("theme.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js")
         if source.strip():
             script = WebKit2.UserScript.new(
                 source,
@@ -333,12 +337,12 @@ class WebTopWindow(Gtk.Window):
 
     def apply_theme(self) -> None:
         payload = {
-            "themeEnabled": bool(self.settings.get("themeEnabled", True)),
-            "blur": int(self.settings.get("blur", 18)),
-            "opacity": int(self.settings.get("opacity", 58)) / 100.0,
+            "themeEnabled": bool(self.settings.get("themeEnabled", False)),
+            "blurEnabled": bool(self.settings.get("blurEnabled", False)),
+            "blur": int(self.settings.get("blur", 8)),
             "cssText": read_shared("theme.css"),
             "wallpaperDataUrl": to_data_url(wallpaper_path(self.settings))
-            if self.settings.get("themeEnabled", True)
+            if self.settings.get("themeEnabled", False)
             else "",
         }
         script = "window.__webtopNativeApplyTheme && window.__webtopNativeApplyTheme(%s);" % json.dumps(payload)
@@ -346,7 +350,12 @@ class WebTopWindow(Gtk.Window):
 
     def _apply_zoom(self) -> None:
         try:
-            self.webview.set_zoom_level(int(self.settings.get("zoom", 100)) / 100.0)
+            if self.settings.get("manualZoom"):
+                zoom = int(self.settings.get("zoom", 100)) / 100.0
+            else:
+                width = max(1, self.get_size()[0])
+                zoom = min(1.0, max(0.5, width / 1280.0))
+            self.webview.set_zoom_level(zoom)
         except Exception:
             pass
 
@@ -354,6 +363,7 @@ class WebTopWindow(Gtk.Window):
         self.set_zoom(int(self.settings.get("zoom", 100)) + delta)
 
     def set_zoom(self, percent: int) -> None:
+        self.settings["manualZoom"] = True
         self.settings["zoom"] = max(50, min(200, percent))
         save_settings(self.settings)
         self._apply_zoom()
@@ -483,7 +493,9 @@ class WebTopWindow(Gtk.Window):
             self.change_zoom(-10)
             return True
         if ctrl and key in (Gdk.KEY_0, Gdk.KEY_KP_0):
-            self.set_zoom(100)
+            self.settings["manualZoom"] = False
+            save_settings(self.settings)
+            self._apply_zoom()
             return True
         if ctrl and key == Gdk.KEY_comma:
             self.open_settings()
@@ -524,6 +536,11 @@ class WebTopWindow(Gtk.Window):
         except OSError:
             pass
 
+    def _on_configure(self, *_args) -> bool:
+        if not self.settings.get("manualZoom"):
+            self._apply_zoom()
+        return False
+
     def _check_updates_once(self) -> bool:
         try:
             req = urllib.request.Request(
@@ -533,7 +550,7 @@ class WebTopWindow(Gtk.Window):
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             tag = str(data.get("tag_name") or "").lstrip("vV")
-            if tag and tag != "1.2.0":
+            if tag and tag != "1.3.0":
                 dialog = Gtk.MessageDialog(
                     transient_for=self,
                     flags=0,

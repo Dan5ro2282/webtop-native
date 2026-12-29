@@ -14,8 +14,9 @@ namespace WebTopNative
         private readonly WebView2 _webView;
         private readonly Panel _errorPanel;
         private readonly MenuStrip _menu;
-        private readonly ToolStrip _toolbar;
         private readonly Timer _pollTimer;
+        private readonly Timer _pingTimer;
+        private readonly Label _overlay;
         private readonly string _dataFolder;
         private readonly string _stateFile;
         private readonly string _settingsFile;
@@ -26,6 +27,8 @@ namespace WebTopNative
         private bool _showingError;
         private bool _quitting;
         private bool _checkingUpdate;
+        private int _lastFps;
+        private string _lastPing = "—";
 
         public MainForm()
         {
@@ -38,10 +41,9 @@ namespace WebTopNative
 
             Text = "WebTop Native";
             StartPosition = FormStartPosition.CenterScreen;
-            MinimumSize = new Size(1100, 720);
-            Size = new Size(1440, 900);
-            BackColor = SystemColors.Control;
-            Font = new Font("Segoe UI", 9f);
+            MinimumSize = new Size(800, 500);
+            Size = ClampToScreen(new Size(1440, 900));
+            BackColor = Color.FromArgb(10, 61, 77);
             KeyPreview = true;
 
             try
@@ -53,24 +55,43 @@ namespace WebTopNative
                 // Keep the default icon if extraction fails.
             }
 
-            _menu = BuildMenu();
-            _toolbar = BuildToolbar();
+            _menu = new MenuStrip();
+            var settingsItem = new ToolStripMenuItem("Settings");
+            settingsItem.DropDownItems.Add("Theme and wallpaper...", null, (_, __) => OpenSettings());
+            settingsItem.DropDownItems.Add("Zoom in", null, (_, __) => ChangeZoom(10));
+            settingsItem.DropDownItems.Add("Zoom out", null, (_, __) => ChangeZoom(-10));
+            settingsItem.DropDownItems.Add("Automatic zoom", null, (_, __) => ResetZoom());
+            settingsItem.DropDownItems.Add("Check for updates", null, async (_, __) => await CheckForUpdatesAsync(true));
+            _menu.Items.Add(settingsItem);
             MainMenuStrip = _menu;
 
             _webView = new WebView2
             {
                 Dock = DockStyle.Fill,
-                DefaultBackgroundColor = Color.White
+                DefaultBackgroundColor = Color.FromArgb(10, 61, 77)
             };
 
             _errorPanel = BuildErrorPanel();
+            _overlay = new Label
+            {
+                AutoSize = true,
+                Visible = false,
+                BackColor = Color.FromArgb(180, 16, 32, 40),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 8.5f),
+                Padding = new Padding(6, 3, 6, 3),
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Right
+            };
             _pollTimer = new Timer { Interval = 180000 };
             _pollTimer.Tick += async (_, __) => await PollCountsAsync();
+            _pingTimer = new Timer { Interval = 5000 };
+            _pingTimer.Tick += async (_, __) => await MeasurePingAsync();
 
             Controls.Add(_webView);
             Controls.Add(_errorPanel);
-            Controls.Add(_toolbar);
+            Controls.Add(_overlay);
             Controls.Add(_menu);
+            _overlay.BringToFront();
 
             RestoreWindowState();
             HandleCreated += (_, __) => NativeChrome.Apply(this);
@@ -81,7 +102,11 @@ namespace WebTopNative
                 if (WindowState == FormWindowState.Minimized && _settings.KeepRunningInTray)
                 {
                     Hide();
+                    return;
                 }
+
+                ApplyZoom();
+                PlaceOverlay();
             };
         }
 
@@ -198,6 +223,8 @@ namespace WebTopNative
 
             await InitializeBrowserAsync();
             _pollTimer.Start();
+            UpdatePingTimer();
+            UpdateOverlay();
             if (_settings.CheckUpdatesAutomatically)
             {
                 await CheckForUpdatesAsync(false);
@@ -240,7 +267,7 @@ namespace WebTopNative
 
             if (keyData == (Keys.Control | Keys.D0) || keyData == (Keys.Control | Keys.NumPad0))
             {
-                SetZoom(100);
+                ResetZoom();
                 return true;
             }
 
@@ -258,7 +285,11 @@ namespace WebTopNative
             try
             {
                 Directory.CreateDirectory(_dataFolder);
-                _environment = await CoreWebView2Environment.CreateAsync(userDataFolder: _dataFolder);
+                var options = new CoreWebView2EnvironmentOptions
+                {
+                    AdditionalBrowserArguments = "--enable-gpu-rasterization --enable-zero-copy"
+                };
+                _environment = await CoreWebView2Environment.CreateAsync(null, _dataFolder, options);
                 await _webView.EnsureCoreWebView2Async(_environment);
             }
             catch (WebView2RuntimeNotFoundException)
@@ -300,6 +331,7 @@ namespace WebTopNative
             core.DOMContentLoaded += async (_, __) =>
             {
                 await ApplyThemeAsync();
+                await SyncFpsProbeAsync();
                 await PollCountsAsync();
             };
 
@@ -384,7 +416,19 @@ namespace WebTopNative
         {
             try
             {
-                HandleCountsJson(e.TryGetWebMessageAsString());
+                var json = e.TryGetWebMessageAsString();
+                if (json.IndexOf("\"fps\"", StringComparison.Ordinal) >= 0)
+                {
+                    var match = Regex.Match(json, "\"fps\"\\s*:\\s*(\\d+)");
+                    if (match.Success)
+                    {
+                        _lastFps = int.Parse(match.Groups[1].Value);
+                        UpdateOverlay();
+                    }
+                    return;
+                }
+
+                HandleCountsJson(json);
             }
             catch
             {
@@ -561,6 +605,9 @@ namespace WebTopNative
                 {
                     _settings.Save(_settingsFile);
                     _ = ApplyThemeAsync();
+                    _ = SyncFpsProbeAsync();
+                    UpdatePingTimer();
+                    UpdateOverlay();
                 },
                 () => _notify?.PlaySound(),
                 () => _notify?.Show("WebTop Native", "This is a test notification."),
@@ -618,21 +665,145 @@ namespace WebTopNative
             }
         }
 
-        private void ChangeZoom(int delta) => SetZoom(_settings.ZoomPercent + delta);
+        private void ChangeZoom(int delta)
+        {
+            var current = _settings.ManualZoom ? _settings.ZoomPercent : (int)Math.Round(CurrentAutoZoom() * 100);
+            SetZoom(current + delta);
+        }
 
         private void SetZoom(int percent)
         {
             if (percent < 50) percent = 50;
             if (percent > 200) percent = 200;
+            _settings.ManualZoom = true;
             _settings.ZoomPercent = percent;
             _settings.Save(_settingsFile);
             ApplyZoom();
         }
 
+        private void ResetZoom()
+        {
+            _settings.ManualZoom = false;
+            _settings.ZoomPercent = 100;
+            _settings.Save(_settingsFile);
+            ApplyZoom();
+        }
+
+        private double CurrentAutoZoom()
+        {
+            var dpi = DeviceDpi > 0 ? DeviceDpi / 96.0 : 1.0;
+            var cssWidth = _webView.ClientSize.Width / dpi;
+            if (cssWidth <= 0)
+            {
+                cssWidth = ClientSize.Width / dpi;
+            }
+
+            var zoom = cssWidth / 1280.0;
+            if (zoom > 1.0) zoom = 1.0;
+            if (zoom < 0.5) zoom = 0.5;
+            return zoom;
+        }
+
         private void ApplyZoom()
         {
-            try { _webView.ZoomFactor = _settings.ZoomPercent / 100.0; }
+            try
+            {
+                _webView.ZoomFactor = _settings.ManualZoom
+                    ? _settings.ZoomPercent / 100.0
+                    : CurrentAutoZoom();
+            }
             catch { }
+        }
+
+        private void UpdatePingTimer()
+        {
+            if (_settings.ShowPing)
+            {
+                if (!_pingTimer.Enabled)
+                {
+                    _pingTimer.Start();
+                    _ = MeasurePingAsync();
+                }
+            }
+            else
+            {
+                _pingTimer.Stop();
+                _lastPing = "—";
+            }
+        }
+
+        private async System.Threading.Tasks.Task MeasurePingAsync()
+        {
+            if (!_settings.ShowPing)
+            {
+                return;
+            }
+
+            try
+            {
+                using (var client = new System.Net.Http.HttpClient())
+                {
+                    client.Timeout = TimeSpan.FromSeconds(4);
+                    var started = DateTime.UtcNow;
+                    using (var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Head, "https://webtop.smartschool.co.il"))
+                    using (var response = await client.SendAsync(request))
+                    {
+                        _lastPing = ((int)(DateTime.UtcNow - started).TotalMilliseconds).ToString() + " ms";
+                    }
+                }
+            }
+            catch
+            {
+                _lastPing = "—";
+            }
+
+            UpdateOverlay();
+        }
+
+        private async System.Threading.Tasks.Task SyncFpsProbeAsync()
+        {
+            if (_webView.CoreWebView2 == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var flag = _settings.ShowFps ? "true" : "false";
+                await _webView.CoreWebView2.ExecuteScriptAsync(
+                    "window.__webtopNativeSetFps && window.__webtopNativeSetFps(" + flag + ");");
+            }
+            catch { }
+        }
+
+        private void UpdateOverlay()
+        {
+            if (!_settings.ShowFps && !_settings.ShowPing)
+            {
+                _overlay.Visible = false;
+                return;
+            }
+
+            var parts = new System.Collections.Generic.List<string>();
+            if (_settings.ShowFps) parts.Add("FPS " + _lastFps);
+            if (_settings.ShowPing) parts.Add("Ping " + _lastPing);
+            _overlay.Text = string.Join("   ", parts);
+            _overlay.Visible = true;
+            _overlay.BringToFront();
+            PlaceOverlay();
+        }
+
+        private void PlaceOverlay()
+        {
+            if (!_overlay.Visible) return;
+            _overlay.Left = Math.Max(8, ClientSize.Width - _overlay.Width - 16);
+            _overlay.Top = Math.Max(8, ClientSize.Height - _overlay.Height - 16);
+        }
+
+        private static Size ClampToScreen(Size size)
+        {
+            var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1440, 900);
+            return new Size(Math.Min(size.Width, area.Width), Math.Min(size.Height, area.Height));
         }
 
         private void RestoreFromTray()

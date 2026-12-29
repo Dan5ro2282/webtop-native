@@ -14,9 +14,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
-    <Version>1.2.0</Version>
-    <FileVersion>1.2.0.0</FileVersion>
-    <AssemblyVersion>1.2.0.0</AssemblyVersion>
+    <Version>1.3.0</Version>
+    <FileVersion>1.3.0.0</FileVersion>
+    <AssemblyVersion>1.3.0.0</AssemblyVersion>
     <Company>Daniel Krasnov</Company>
     <Product>WebTop Native</Product>
     <Description>Desktop client for WebTop SmartSchool</Description>
@@ -43,8 +43,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\shared\layout.js" Link="shared\layout.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\notify.js" Link="shared\notify.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\shared\fps.js" Link="shared\fps.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\theme.js" Link="shared\theme.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\theme.css" Link="shared\theme.css" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\wallpapers\*.jpg" Link="shared\wallpapers\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
