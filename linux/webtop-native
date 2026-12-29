@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import mimetypes
 import os
 import sys
 from urllib.parse import urlparse
@@ -24,7 +26,9 @@ APP_NAME = "WebTop Native"
 HOME_URL = "https://webtop.smartschool.co.il"
 DATA_DIR = os.path.join(os.path.expanduser("~"), ".local", "share", "webtop-native")
 STATE_FILE = os.path.join(DATA_DIR, "window-state.json")
+SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
 HERE = os.path.dirname(os.path.abspath(__file__))
+WALLPAPERS = ("lagoon", "dusk", "sand", "night")
 
 
 def host_matches(host: str, domain: str) -> bool:
@@ -36,7 +40,7 @@ def is_in_app_uri(uri: str | None) -> bool:
     if not uri:
         return True
     parsed = urlparse(uri)
-    if parsed.scheme in ("about", "data", "blob", ""):
+    if parsed.scheme in ("about", "data", "blob", "file", ""):
         return True
     if parsed.scheme not in ("http", "https"):
         return False
@@ -80,10 +84,171 @@ def find_icon() -> str | None:
     return None
 
 
+def find_shared_root() -> str:
+    candidates = [
+        os.path.join(HERE, "shared"),
+        os.path.join(HERE, "..", "shared"),
+        os.path.expanduser("~/.local/share/webtop-native/runtime"),
+    ]
+    for path in candidates:
+        path = os.path.abspath(path)
+        if os.path.isfile(os.path.join(path, "layout.js")):
+            return path
+    return os.path.abspath(os.path.join(HERE, "..", "shared"))
+
+
+def read_shared(name: str) -> str:
+    path = os.path.join(find_shared_root(), name)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def default_settings() -> dict:
+    return {
+        "themeEnabled": True,
+        "wallpaper": "lagoon",
+        "customWallpaper": "",
+        "blur": 18,
+        "opacity": 58,
+        "zoom": 100,
+    }
+
+
+def load_settings() -> dict:
+    settings = default_settings()
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as fh:
+            stored = json.load(fh)
+        if isinstance(stored, dict):
+            settings.update(stored)
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+    settings["blur"] = max(0, min(40, int(settings.get("blur", 18))))
+    settings["opacity"] = max(20, min(90, int(settings.get("opacity", 58))))
+    settings["zoom"] = max(50, min(200, int(settings.get("zoom", 100))))
+    settings["themeEnabled"] = bool(settings.get("themeEnabled", True))
+    return settings
+
+
+def save_settings(settings: dict) -> None:
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(SETTINGS_FILE, "w", encoding="utf-8") as fh:
+            json.dump(settings, fh)
+    except OSError:
+        pass
+
+
+def wallpaper_path(settings: dict) -> str:
+    if settings.get("wallpaper") == "custom":
+        custom = settings.get("customWallpaper") or ""
+        if custom and os.path.isfile(custom):
+            return custom
+    name = settings.get("wallpaper") or "lagoon"
+    if name not in WALLPAPERS:
+        name = "lagoon"
+    path = os.path.join(find_shared_root(), "wallpapers", name + ".jpg")
+    return path if os.path.isfile(path) else ""
+
+
+def to_data_url(path: str) -> str:
+    if not path or not os.path.isfile(path):
+        return ""
+    mime = mimetypes.guess_type(path)[0] or "image/jpeg"
+    with open(path, "rb") as fh:
+        encoded = base64.b64encode(fh.read()).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
+
+
+class SettingsDialog(Gtk.Dialog):
+    def __init__(self, parent: Gtk.Window, settings: dict, on_changed) -> None:
+        super().__init__(title="WebTop Native settings", transient_for=parent, flags=0)
+        self.settings = settings
+        self.on_changed = on_changed
+        self.set_default_size(420, 280)
+        box = self.get_content_area()
+        box.set_spacing(8)
+        box.set_border_width(12)
+
+        self.theme = Gtk.CheckButton(label="Use the glass theme")
+        self.theme.set_active(bool(settings.get("themeEnabled", True)))
+        self.theme.connect("toggled", self._changed)
+        box.pack_start(self.theme, False, False, 0)
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.pack_start(Gtk.Label(label="Wallpaper"), False, False, 0)
+        self.wallpaper = Gtk.ComboBoxText()
+        for label in ("Lagoon", "Dusk", "Sand", "Night", "Custom image"):
+            self.wallpaper.append_text(label)
+        self.wallpaper.set_active(self._index_for(settings.get("wallpaper", "lagoon")))
+        self.wallpaper.connect("changed", self._changed)
+        choose = Gtk.Button(label="Choose image...")
+        choose.connect("clicked", self._choose)
+        row.pack_start(self.wallpaper, True, True, 0)
+        row.pack_start(choose, False, False, 0)
+        box.pack_start(row, False, False, 0)
+
+        self.blur = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 40, 1)
+        self.blur.set_value(int(settings.get("blur", 18)))
+        self.blur.connect("value-changed", self._changed)
+        box.pack_start(Gtk.Label(label="Blur", xalign=0), False, False, 0)
+        box.pack_start(self.blur, False, False, 0)
+
+        self.opacity = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 20, 90, 1)
+        self.opacity.set_value(int(settings.get("opacity", 58)))
+        self.opacity.connect("value-changed", self._changed)
+        box.pack_start(Gtk.Label(label="Glass opacity", xalign=0), False, False, 0)
+        box.pack_start(self.opacity, False, False, 0)
+
+        hint = Gtk.Label(label="Ctrl+, opens this window. Ctrl+= / Ctrl+- / Ctrl+0 zoom.")
+        hint.set_xalign(0)
+        box.pack_start(hint, False, False, 4)
+        self.add_button("Close", Gtk.ResponseType.CLOSE)
+        self.show_all()
+
+    def _index_for(self, name: str) -> int:
+        return {"lagoon": 0, "dusk": 1, "sand": 2, "night": 3, "custom": 4}.get(name, 0)
+
+    def _name_for(self, index: int) -> str:
+        return ["lagoon", "dusk", "sand", "night", "custom"][max(0, index)]
+
+    def _choose(self, *_args) -> None:
+        dialog = Gtk.FileChooserDialog(
+            title="Choose a wallpaper",
+            parent=self,
+            action=Gtk.FileChooserAction.OPEN,
+        )
+        dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        filt = Gtk.FileFilter()
+        filt.set_name("Images")
+        for pattern in ("*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif", "*.webp"):
+            filt.add_pattern(pattern)
+        dialog.add_filter(filt)
+        if dialog.run() == Gtk.ResponseType.OK:
+            path = dialog.get_filename()
+            if path:
+                self.settings["customWallpaper"] = path
+                self.settings["wallpaper"] = "custom"
+                self.wallpaper.set_active(4)
+                self._changed()
+        dialog.destroy()
+
+    def _changed(self, *_args) -> None:
+        self.settings["themeEnabled"] = self.theme.get_active()
+        self.settings["wallpaper"] = self._name_for(self.wallpaper.get_active())
+        self.settings["blur"] = int(self.blur.get_value())
+        self.settings["opacity"] = int(self.opacity.get_value())
+        self.on_changed()
+
+
 class WebTopWindow(Gtk.Window):
     def __init__(self) -> None:
         super().__init__(title=APP_NAME)
-        self.set_default_size(1280, 800)
+        self.set_default_size(1440, 900)
+        self.set_size_request(1100, 720)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_wmclass(APP_ID, APP_NAME)
         icon = find_icon()
@@ -96,6 +261,8 @@ class WebTopWindow(Gtk.Window):
         os.makedirs(DATA_DIR, exist_ok=True)
         cache_dir = os.path.join(DATA_DIR, "cache")
         os.makedirs(cache_dir, exist_ok=True)
+        self.settings = load_settings()
+        self.settings_dialog = None
 
         data_manager = WebKit2.WebsiteDataManager(
             base_data_directory=DATA_DIR,
@@ -109,9 +276,19 @@ class WebTopWindow(Gtk.Window):
         )
 
         self.webview = WebKit2.WebView.new_with_context(self.context)
-        settings = self.webview.get_settings()
-        settings.set_enable_developer_extras(False)
-        settings.set_javascript_can_open_windows_automatically(True)
+        wk_settings = self.webview.get_settings()
+        wk_settings.set_enable_developer_extras(False)
+        wk_settings.set_javascript_can_open_windows_automatically(True)
+        self._install_user_content()
+        self._apply_zoom()
+
+        header = Gtk.HeaderBar()
+        header.set_show_close_button(True)
+        header.props.title = APP_NAME
+        settings_btn = Gtk.Button(label="Settings")
+        settings_btn.connect("clicked", lambda *_: self.open_settings())
+        header.pack_end(settings_btn)
+        self.set_titlebar(header)
 
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
@@ -129,6 +306,73 @@ class WebTopWindow(Gtk.Window):
 
         self._restore_window_state()
         self.webview.load_uri(HOME_URL)
+
+    def _install_user_content(self) -> None:
+        manager = self.webview.get_user_content_manager()
+        source = read_shared("layout.js") + "\n" + read_shared("theme.js")
+        if source.strip():
+            script = WebKit2.UserScript.new(
+                source,
+                WebKit2.UserContentInjectedFrames.TOP_FRAME,
+                WebKit2.UserScriptInjectionTime.START,
+                None,
+                None,
+            )
+            manager.add_script(script)
+
+    def _run_js(self, script: str) -> None:
+        try:
+            self.webview.run_javascript(script, None, None, None)
+        except Exception:
+            try:
+                self.webview.evaluate_javascript(script, -1, None, None, None, None, None)
+            except Exception:
+                pass
+
+    def apply_theme(self) -> None:
+        payload = {
+            "themeEnabled": bool(self.settings.get("themeEnabled", True)),
+            "blur": int(self.settings.get("blur", 18)),
+            "opacity": int(self.settings.get("opacity", 58)) / 100.0,
+            "cssText": read_shared("theme.css"),
+            "wallpaperDataUrl": to_data_url(wallpaper_path(self.settings))
+            if self.settings.get("themeEnabled", True)
+            else "",
+        }
+        script = "window.__webtopNativeApplyTheme && window.__webtopNativeApplyTheme(%s);" % json.dumps(payload)
+        self._run_js(script)
+
+    def _apply_zoom(self) -> None:
+        try:
+            self.webview.set_zoom_level(int(self.settings.get("zoom", 100)) / 100.0)
+        except Exception:
+            pass
+
+    def change_zoom(self, delta: int) -> None:
+        self.set_zoom(int(self.settings.get("zoom", 100)) + delta)
+
+    def set_zoom(self, percent: int) -> None:
+        self.settings["zoom"] = max(50, min(200, percent))
+        save_settings(self.settings)
+        self._apply_zoom()
+
+    def open_settings(self) -> None:
+        if self.settings_dialog is not None:
+            self.settings_dialog.present()
+            return
+
+        def changed() -> None:
+            save_settings(self.settings)
+            self.apply_theme()
+
+        dialog = SettingsDialog(self, self.settings, changed)
+        dialog.connect("response", self._close_settings)
+        self.settings_dialog = dialog
+        dialog.show_all()
+
+    def _close_settings(self, dialog, _response) -> None:
+        dialog.destroy()
+        self.settings_dialog = None
 
     def _build_error_page(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -158,6 +402,9 @@ class WebTopWindow(Gtk.Window):
     def _on_title(self, webview: WebKit2.WebView, _pspec) -> None:
         title = webview.get_title()
         self.set_title(title if title else APP_NAME)
+        header = self.get_titlebar()
+        if isinstance(header, Gtk.HeaderBar):
+            header.props.title = title if title else APP_NAME
 
     def _on_decide_policy(self, _webview, decision, decision_type) -> bool:
         if decision_type not in (
@@ -195,6 +442,8 @@ class WebTopWindow(Gtk.Window):
     def _on_load_changed(self, _webview, event) -> None:
         if event == WebKit2.LoadEvent.STARTED:
             self.stack.set_visible_child_name("page")
+        if event == WebKit2.LoadEvent.FINISHED:
+            self.apply_theme()
 
     def _retry(self) -> None:
         self.stack.set_visible_child_name("page")
@@ -223,14 +472,26 @@ class WebTopWindow(Gtk.Window):
             if self.webview.can_go_forward():
                 self.webview.go_forward()
             return True
+        if ctrl and key in (Gdk.KEY_equal, Gdk.KEY_plus, Gdk.KEY_KP_Add):
+            self.change_zoom(10)
+            return True
+        if ctrl and key in (Gdk.KEY_minus, Gdk.KEY_KP_Subtract):
+            self.change_zoom(-10)
+            return True
+        if ctrl and key in (Gdk.KEY_0, Gdk.KEY_KP_0):
+            self.set_zoom(100)
+            return True
+        if ctrl and key == Gdk.KEY_comma:
+            self.open_settings()
+            return True
         return False
 
     def _restore_window_state(self) -> None:
         try:
             with open(STATE_FILE, encoding="utf-8") as fh:
                 state = json.load(fh)
-            width = max(800, int(state.get("width", 1280)))
-            height = max(500, int(state.get("height", 800)))
+            width = max(1100, int(state.get("width", 1440)))
+            height = max(720, int(state.get("height", 900)))
             self.resize(width, height)
             if "x" in state and "y" in state:
                 self.move(int(state["x"]), int(state["y"]))
@@ -261,6 +522,7 @@ class WebTopWindow(Gtk.Window):
 
     def _on_delete(self, *_args) -> bool:
         self._save_window_state()
+        save_settings(self.settings)
         return False
 
 

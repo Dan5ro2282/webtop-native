@@ -6,11 +6,24 @@ BIN_DIR="${HOME}/.local/bin"
 APP_DIR="${HOME}/.local/share/applications"
 ICON_DIR="${HOME}/.local/share/icons/hicolor/256x256/apps"
 DATA_DIR="${HOME}/.local/share/webtop-native"
+RUNTIME_DIR="${DATA_DIR}/runtime"
 
-mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_DIR" "$DATA_DIR"
+mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_DIR" "$DATA_DIR" "$RUNTIME_DIR"
 
 install -m 755 "$ROOT/webtop-native" "$BIN_DIR/webtop-native"
 install -m 644 "$ROOT/icon.png" "$ICON_DIR/webtop-native.png"
+
+SHARED_SRC=""
+if [ -d "$ROOT/shared" ]; then
+  SHARED_SRC="$ROOT/shared"
+elif [ -d "$ROOT/../shared" ]; then
+  SHARED_SRC="$ROOT/../shared"
+fi
+if [ -n "$SHARED_SRC" ]; then
+  rm -rf "$RUNTIME_DIR"
+  mkdir -p "$RUNTIME_DIR"
+  cp -a "$SHARED_SRC/." "$RUNTIME_DIR/"
+fi
 
 DESKTOP_SRC="$ROOT/webtop-native.desktop"
 DESKTOP_DST="$APP_DIR/webtop-native.desktop"

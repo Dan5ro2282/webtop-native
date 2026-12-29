@@ -15,9 +15,13 @@ namespace WebTopNative
         private readonly Label _errorTitle;
         private readonly Label _errorBody;
         private readonly Button _retryButton;
+        private readonly MenuStrip _menu;
         private readonly string _dataFolder;
         private readonly string _stateFile;
+        private readonly string _settingsFile;
+        private readonly AppSettings _settings;
         private bool _showingError;
+        private SettingsForm? _settingsForm;
 
         public MainForm()
         {
@@ -25,11 +29,13 @@ namespace WebTopNative
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "WebTopNative");
             _stateFile = Path.Combine(_dataFolder, "window-state.txt");
+            _settingsFile = Path.Combine(_dataFolder, "settings.txt");
+            _settings = AppSettings.Load(_settingsFile);
 
             Text = "WebTop Native";
             StartPosition = FormStartPosition.CenterScreen;
-            MinimumSize = new Size(800, 500);
-            Size = new Size(1280, 800);
+            MinimumSize = new Size(1100, 720);
+            Size = new Size(1440, 900);
             BackColor = Color.FromArgb(10, 61, 77);
             KeyPreview = true;
 
@@ -42,20 +48,47 @@ namespace WebTopNative
                 // Keep the default icon if extraction fails.
             }
 
+            _menu = new MenuStrip();
+            var settingsItem = new ToolStripMenuItem("Settings");
+            settingsItem.DropDownItems.Add("Theme and wallpaper...", null, (_, __) => OpenSettings());
+            settingsItem.DropDownItems.Add("Zoom in", null, (_, __) => ChangeZoom(10));
+            settingsItem.DropDownItems.Add("Zoom out", null, (_, __) => ChangeZoom(-10));
+            settingsItem.DropDownItems.Add("Reset zoom", null, (_, __) => SetZoom(100));
+            _menu.Items.Add(settingsItem);
+            MainMenuStrip = _menu;
+
             _webView = new WebView2
             {
                 Dock = DockStyle.Fill,
-                DefaultBackgroundColor = Color.White
+                DefaultBackgroundColor = Color.FromArgb(10, 61, 77)
             };
 
-            _errorPanel = new Panel
+            _errorPanel = BuildErrorPanel(out _errorTitle, out _errorBody, out _retryButton);
+
+            Controls.Add(_webView);
+            Controls.Add(_errorPanel);
+            Controls.Add(_menu);
+
+            RestoreWindowState();
+            HandleCreated += (_, __) => NativeChrome.Apply(this);
+            Load += async (_, __) => await InitializeBrowserAsync();
+            FormClosing += (_, __) =>
+            {
+                SaveWindowState();
+                _settings.Save(_settingsFile);
+            };
+        }
+
+        private Panel BuildErrorPanel(out Label title, out Label body, out Button retry)
+        {
+            var panel = new Panel
             {
                 Dock = DockStyle.Fill,
                 BackColor = Color.FromArgb(240, 253, 255),
                 Visible = false
             };
 
-            _errorTitle = new Label
+            title = new Label
             {
                 AutoSize = false,
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -66,7 +99,7 @@ namespace WebTopNative
                 Height = 48
             };
 
-            _errorBody = new Label
+            body = new Label
             {
                 AutoSize = false,
                 TextAlign = ContentAlignment.TopCenter,
@@ -77,7 +110,7 @@ namespace WebTopNative
                 Height = 64
             };
 
-            _retryButton = new Button
+            retry = new Button
             {
                 Text = "Retry",
                 Width = 120,
@@ -88,8 +121,8 @@ namespace WebTopNative
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
-            _retryButton.FlatAppearance.BorderSize = 0;
-            _retryButton.Click += (_, __) => RetryLoad();
+            retry.FlatAppearance.BorderSize = 0;
+            retry.Click += (_, __) => RetryLoad();
 
             var errorLayout = new TableLayoutPanel
             {
@@ -102,25 +135,20 @@ namespace WebTopNative
             errorLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             errorLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 60f));
             errorLayout.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 0);
-            errorLayout.Controls.Add(_errorTitle, 0, 1);
-            errorLayout.Controls.Add(_errorBody, 0, 2);
+            errorLayout.Controls.Add(title, 0, 1);
+            errorLayout.Controls.Add(body, 0, 2);
 
+            var retryButton = retry;
             var buttonHost = new Panel { Dock = DockStyle.Top, Height = 56 };
             buttonHost.Resize += (_, __) =>
             {
-                _retryButton.Left = Math.Max(0, (buttonHost.Width - _retryButton.Width) / 2);
-                _retryButton.Top = 8;
+                retryButton.Left = Math.Max(0, (buttonHost.Width - retryButton.Width) / 2);
+                retryButton.Top = 8;
             };
-            buttonHost.Controls.Add(_retryButton);
+            buttonHost.Controls.Add(retry);
             errorLayout.Controls.Add(buttonHost, 0, 3);
-            _errorPanel.Controls.Add(errorLayout);
-
-            Controls.Add(_webView);
-            Controls.Add(_errorPanel);
-
-            RestoreWindowState();
-            Load += async (_, __) => await InitializeBrowserAsync();
-            FormClosing += (_, __) => SaveWindowState();
+            panel.Controls.Add(errorLayout);
+            return panel;
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -146,6 +174,32 @@ namespace WebTopNative
                 {
                     _webView.CoreWebView2.GoForward();
                 }
+                return true;
+            }
+
+            if (keyData == (Keys.Control | Keys.Oemplus) ||
+                keyData == (Keys.Control | Keys.Shift | Keys.Oemplus) ||
+                keyData == (Keys.Control | Keys.Add))
+            {
+                ChangeZoom(10);
+                return true;
+            }
+
+            if (keyData == (Keys.Control | Keys.OemMinus) || keyData == (Keys.Control | Keys.Subtract))
+            {
+                ChangeZoom(-10);
+                return true;
+            }
+
+            if (keyData == (Keys.Control | Keys.D0) || keyData == (Keys.Control | Keys.NumPad0))
+            {
+                SetZoom(100);
+                return true;
+            }
+
+            if (keyData == (Keys.Control | Keys.Oemcomma))
+            {
+                OpenSettings();
                 return true;
             }
 
@@ -182,6 +236,13 @@ namespace WebTopNative
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreBrowserAcceleratorKeysEnabled = true;
+            core.Settings.IsZoomControlEnabled = true;
+
+            var bootstrap = ThemeHost.BuildBootstrapScript();
+            if (!string.IsNullOrWhiteSpace(bootstrap))
+            {
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(bootstrap);
+            }
 
             core.DocumentTitleChanged += (_, __) =>
             {
@@ -192,7 +253,9 @@ namespace WebTopNative
             core.NavigationStarting += OnNavigationStarting;
             core.NewWindowRequested += OnNewWindowRequested;
             core.NavigationCompleted += OnNavigationCompleted;
+            core.DOMContentLoaded += async (_, __) => await ApplyThemeAsync();
 
+            ApplyZoom();
             NavigateHome();
         }
 
@@ -219,11 +282,12 @@ namespace WebTopNative
             OpenExternal(e.Uri);
         }
 
-        private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+        private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
         {
             if (e.IsSuccess)
             {
                 HideError();
+                await ApplyThemeAsync();
                 return;
             }
 
@@ -254,10 +318,7 @@ namespace WebTopNative
         private void NavigateHome()
         {
             HideError();
-            if (_webView.CoreWebView2 != null)
-            {
-                _webView.CoreWebView2.Navigate(AppHosts.HomeUrl);
-            }
+            _webView.CoreWebView2?.Navigate(AppHosts.HomeUrl);
         }
 
         private void ReloadPage()
@@ -340,6 +401,66 @@ namespace WebTopNative
             }
         }
 
+        private void OpenSettings()
+        {
+            if (_settingsForm != null && !_settingsForm.IsDisposed)
+            {
+                _settingsForm.Focus();
+                return;
+            }
+
+            _settingsForm = new SettingsForm(_settings, () =>
+            {
+                _settings.Save(_settingsFile);
+                _ = ApplyThemeAsync();
+            });
+            _settingsForm.FormClosed += (_, __) => _settingsForm = null;
+            _settingsForm.Show(this);
+        }
+
+        private async System.Threading.Tasks.Task ApplyThemeAsync()
+        {
+            if (_webView.CoreWebView2 == null)
+            {
+                return;
+            }
+
+            try
+            {
+                await _webView.CoreWebView2.ExecuteScriptAsync(ThemeHost.BuildApplyScript(_settings, _dataFolder));
+            }
+            catch
+            {
+                // Theme injection should never crash the window.
+            }
+        }
+
+        private void ChangeZoom(int delta)
+        {
+            SetZoom(_settings.ZoomPercent + delta);
+        }
+
+        private void SetZoom(int percent)
+        {
+            if (percent < 50) percent = 50;
+            if (percent > 200) percent = 200;
+            _settings.ZoomPercent = percent;
+            _settings.Save(_settingsFile);
+            ApplyZoom();
+        }
+
+        private void ApplyZoom()
+        {
+            try
+            {
+                _webView.ZoomFactor = _settings.ZoomPercent / 100.0;
+            }
+            catch
+            {
+                // Zoom is optional if the control is not ready.
+            }
+        }
+
         private void RestoreWindowState()
         {
             try
@@ -377,7 +498,7 @@ namespace WebTopNative
             catch
             {
                 StartPosition = FormStartPosition.CenterScreen;
-                Size = new Size(1280, 800);
+                Size = new Size(1440, 900);
             }
         }
 

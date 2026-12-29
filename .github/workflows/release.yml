@@ -39,6 +39,11 @@ jobs:
           if (-not (Test-Path $loader) -and -not (Test-Path (Join-Path $out "WebView2Loader.dll"))) {
             throw "WebView2Loader.dll is missing from the build output."
           }
+          foreach ($needed in @("shared/layout.js", "shared/theme.js", "shared/theme.css", "shared/wallpapers/lagoon.jpg")) {
+            if (-not (Test-Path (Join-Path $out $needed))) {
+              throw "Missing $needed in the build output."
+            }
+          }
           Compress-Archive -Path (Join-Path $out "*") -DestinationPath WebTopNative-Windows-x64.zip -Force
           Get-Item WebTopNative-Windows-x64.zip | Format-List Name, Length
 
@@ -54,8 +59,9 @@ jobs:
 
       - name: Package
         run: |
-          mkdir -p dist/WebTopNative-Linux
+          mkdir -p dist/WebTopNative-Linux/shared
           cp -a linux/. dist/WebTopNative-Linux/
+          cp -a shared/. dist/WebTopNative-Linux/shared/
           chmod +x dist/WebTopNative-Linux/webtop-native dist/WebTopNative-Linux/install.sh
           tar -czf WebTopNative-Linux.tar.gz -C dist WebTopNative-Linux
           ls -l WebTopNative-Linux.tar.gz
@@ -86,7 +92,7 @@ jobs:
             WebTopNative-Linux.tar.gz
           fail_on_unmatched_files: true
           body: |
-            First public build of WebTop Native.
+            What's new in 1.1: fixed missing menu labels, fixed the page being cut off on the right, added a liquid glass theme with your own wallpaper, and zoom shortcuts.
 
             Windows: unzip and run WebTopNative.exe. Windows 10 and 11 already include WebView2 for most installs.
             Linux: install the GTK/WebKit packages listed in the README, then run ./install.sh.

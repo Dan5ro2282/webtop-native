@@ -14,7 +14,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Company>Daniel Krasnov</Company>
     <Product>WebTop Native</Product>
     <Description>Desktop client for WebTop SmartSchool</Description>
@@ -26,6 +26,13 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\shared\layout.js" Link="shared\layout.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\shared\theme.js" Link="shared\theme.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\shared\theme.css" Link="shared\theme.css" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\shared\wallpapers\*.jpg" Link="shared\wallpapers\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="RemoveWebView2WpfReference" BeforeTargets="ResolveAssemblyReferences">

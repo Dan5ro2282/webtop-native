@@ -1,0 +1,132 @@
+html.wt-theme {
+  --wt-blur: 18px;
+  --wt-glass: 0.58;
+  --wt-ink: #102028;
+  --wt-muted: #1f3b46;
+}
+
+html.wt-theme,
+html.wt-theme body {
+  background: transparent !important;
+  color: var(--wt-ink) !important;
+}
+
+html.wt-theme #wt-wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+html.wt-theme header,
+html.wt-theme nav,
+html.wt-theme aside,
+html.wt-theme footer,
+html.wt-theme mat-toolbar,
+html.wt-theme mat-sidenav,
+html.wt-theme mat-drawer,
+html.wt-theme mat-card,
+html.wt-theme mat-dialog-container,
+html.wt-theme .mat-toolbar,
+html.wt-theme .mat-drawer,
+html.wt-theme .mat-sidenav,
+html.wt-theme .mat-card,
+html.wt-theme .mat-dialog-container,
+html.wt-theme .mat-menu-panel,
+html.wt-theme .cdk-overlay-pane .mat-dialog-container,
+html.wt-theme [role="dialog"],
+html.wt-theme [role="navigation"],
+html.wt-theme [class*="card"]:not([class*="cards"]),
+html.wt-theme [class*="Card"]:not([class*="Cards"]),
+html.wt-theme [class*="toolbar"],
+html.wt-theme [class*="Toolbar"],
+html.wt-theme [class*="header"],
+html.wt-theme [class*="Header"],
+html.wt-theme [class*="sidenav"],
+html.wt-theme [class*="drawer"],
+html.wt-theme [class*="sidebar"],
+html.wt-theme [class*="modal"],
+html.wt-theme [class*="dialog"],
+html.wt-theme [class*="popup"],
+html.wt-theme [class*="panel"] {
+  background: rgba(255, 255, 255, var(--wt-glass)) !important;
+  background-color: rgba(255, 255, 255, var(--wt-glass)) !important;
+  color: var(--wt-ink) !important;
+  backdrop-filter: blur(var(--wt-blur)) saturate(1.45);
+  -webkit-backdrop-filter: blur(var(--wt-blur)) saturate(1.45);
+  border: 1px solid rgba(255, 255, 255, 0.48) !important;
+  box-shadow: 0 10px 30px rgba(8, 30, 40, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+  border-radius: 16px !important;
+}
+
+html.wt-theme header,
+html.wt-theme mat-toolbar,
+html.wt-theme .mat-toolbar,
+html.wt-theme [class*="toolbar"],
+html.wt-theme [class*="header"] {
+  border-radius: 0 0 16px 16px !important;
+}
+
+html.wt-theme mat-sidenav,
+html.wt-theme mat-drawer,
+html.wt-theme .mat-drawer,
+html.wt-theme .mat-sidenav,
+html.wt-theme aside,
+html.wt-theme [class*="sidenav"],
+html.wt-theme [class*="drawer"],
+html.wt-theme [class*="sidebar"] {
+  border-radius: 0 16px 16px 0 !important;
+}
+
+html.wt-theme[dir="rtl"] mat-sidenav,
+html.wt-theme[dir="rtl"] mat-drawer,
+html.wt-theme[dir="rtl"] .mat-drawer,
+html.wt-theme body[dir="rtl"] aside,
+html.wt-theme [dir="rtl"] [class*="sidenav"] {
+  border-radius: 16px 0 0 16px !important;
+}
+
+html.wt-theme h1,
+html.wt-theme h2,
+html.wt-theme h3,
+html.wt-theme h4,
+html.wt-theme p,
+html.wt-theme label,
+html.wt-theme a,
+html.wt-theme li,
+html.wt-theme td,
+html.wt-theme th {
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+html.wt-theme input,
+html.wt-theme textarea,
+html.wt-theme select,
+html.wt-theme .mat-input-element,
+html.wt-theme .mat-select,
+html.wt-theme [contenteditable="true"] {
+  background: rgba(255, 255, 255, 0.86) !important;
+  color: #102028 !important;
+  border: 1px solid rgba(16, 32, 40, 0.18) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+}
+
+html.wt-theme button,
+html.wt-theme .mat-button,
+html.wt-theme .mat-raised-button,
+html.wt-theme .mat-icon-button {
+  backdrop-filter: none;
+}
+
+html.wt-theme .wt-force-label,
+html.wt-theme mat-sidenav a,
+html.wt-theme aside a,
+html.wt-theme nav a {
+  color: var(--wt-ink) !important;
+}

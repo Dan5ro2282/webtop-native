@@ -28,8 +28,10 @@ WebTop only works in a browser. I wanted it as a normal app for me and my classm
 - Stays logged in after you close it
 - Window title follows the page
 - F5 or Ctrl+R reloads, Alt+Left / Alt+Right goes back and forward
+- Ctrl+= / Ctrl+- / Ctrl+0 zoom in, out, and reset
 - Links to other sites open in your normal browser
 - If the internet is down, you get a Retry screen
+- Optional glass theme with a wallpaper behind the site
 
 ## Install
 
@@ -52,6 +54,12 @@ cd WebTopNative-Linux
 ```
 
 That copies the app to `~/.local/bin` and adds a menu entry. You can also run `./webtop-native` from the extracted folder without installing.
+
+## Themes
+
+The glass theme is on by default. Press Ctrl+, or open Settings to turn it off, pick one of the built-in wallpapers, or choose your own image. Blur and glass strength are in the same window, and they apply right away.
+
+If a WebTop update makes the theme look wrong, turn it off. The site itself stays usable either way.
 
 ## Build from source
 
