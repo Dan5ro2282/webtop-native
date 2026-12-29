@@ -128,8 +128,9 @@ jobs:
             WebTopNative-Windows-x64.zip
             WebTopNative-Linux.tar.gz
           fail_on_unmatched_files: true
+          name: WebTop Native 1.0
           body: |
-            What's new in 1.5.3: Glass now shows the wallpaper through WebTop's white panels. The FPS and ping badge updates without resending every setting. The debug log records why Glass or the badge might still be hidden.
+            WebTop Native opens WebTop in its own window, so it does not have to live in a browser tab.
 
             Windows: unzip and run WebTopNative.exe. Windows 10 and 11 already include WebView2 for most installs.
             Linux: install the GTK/WebKit packages listed in the README, then run ./install.sh.

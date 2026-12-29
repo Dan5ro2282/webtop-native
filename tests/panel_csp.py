@@ -41,7 +41,7 @@ window.__hostState = {
   keepRunningInTray: true,
   checkUpdatesAutomatically: true,
   sound: "notify",
-  version: "1.5.1",
+  version: "1.0.0",
   fpsText: "",
   pingText: ""
 };

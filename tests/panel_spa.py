@@ -68,7 +68,7 @@ window.__hostState = {
   keepRunningInTray: true,
   checkUpdatesAutomatically: true,
   sound: "notify",
-  version: "1.5.2",
+  version: "1.0.0",
   fpsText: "FPS 60",
   pingText: "Ping 12 ms",
   wallpaperDataUrl: "",
