@@ -105,6 +105,11 @@ namespace WebTopNative
             return "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
         }
 
+        public static string Quote(string value)
+        {
+            return ToJsString(value);
+        }
+
         public static string BuildApplyScript(AppSettings settings, string dataFolder)
         {
             var dataUrl = settings.ThemeEnabled ? ToDataUrl(PrepareWallpaper(settings, dataFolder)) : "";
@@ -120,7 +125,7 @@ namespace WebTopNative
 
         public static string BuildBootstrapScript()
         {
-            return ReadShared("glass.js") + "\n" + ReadShared("notify.js") + "\n" + ReadShared("fps.js") + "\n" + ReadShared("panel.js");
+            return ScriptBundle.Join(ReadShared);
         }
 
         public static string? PickImage(IWin32Window owner)

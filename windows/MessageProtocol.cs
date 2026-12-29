@@ -23,6 +23,8 @@ namespace WebTopNative
         public int Fps;
         public string WorstMs = "";
         public string Low1Ms = "";
+        public int Seq;
+        public int Glass;
     }
 
     internal static class MessageProtocol
@@ -97,6 +99,11 @@ namespace WebTopNative
                 message.Fps = ReadInt(json, "fps", 0);
                 message.WorstMs = ReadNumber(json, "worstMs");
                 message.Low1Ms = ReadNumber(json, "low1Ms");
+            }
+            else if (type == "applied")
+            {
+                message.Seq = ReadInt(json, "seq", 0);
+                message.Glass = ReadInt(json, "glass", 0);
             }
 
             return message;

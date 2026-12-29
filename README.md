@@ -82,6 +82,10 @@ The exe lands in `windows/bin/Release/net48/`.
 
 Linux: install the packages above, then run `python3 linux/webtop-native`.
 
+## What's new in 1.5.2
+
+The settings panel keeps the option you pick. Glass turns on and stays on. The FPS and ping badge shows in the corner. Copy debug log copies the log and the panel says Copied. The log now records whether the page applied the change.
+
 ## What's new in 1.5.1
 
 Settings on the page work again. Changing Glass, wallpaper, FPS, or the other options now updates the app. The corner button shows the app logo instead of the letter S. If something still fails, Copy debug log in About copies a short log you can send.

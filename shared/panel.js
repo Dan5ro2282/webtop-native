@@ -1,7 +1,16 @@
 (function () {
-  if (window !== window.top) {
+  if (window.top !== window) {
     return;
   }
+  if (window.__wtn) {
+    return;
+  }
+  window.__wtn = true;
+  try {
+    var mark = Symbol.for("webtop-native");
+    if (window[mark]) return;
+    window[mark] = true;
+  } catch (e0) {}
   if (window.__webtopNativePanelInstalled) {
     return;
   }
@@ -10,6 +19,10 @@
   var nativeAdd = EventTarget.prototype.addEventListener;
   var host = null;
   var shadow = null;
+  var started = false;
+  var applying = false;
+  var lastSeq = 0;
+  var copyNote = null;
   var state = {
     themeEnabled: false,
     wallpaper: "lagoon",
@@ -99,7 +112,7 @@
   }
 
   var PANEL_CSS = [
-    ":host{all:initial;position:fixed;left:0;bottom:0;z-index:2147483646;pointer-events:none}",
+    ":host{all:initial;position:fixed;left:0;bottom:0;z-index:2147483647;pointer-events:none}",
     ".btn{pointer-events:auto;position:fixed;left:16px;bottom:16px;width:40px;height:40px;padding:0;border:0;border-radius:20px;background:transparent;cursor:pointer;box-shadow:0 2px 8px rgba(4,47,58,.28);transition:transform .15s ease}",
     ".btn:hover{transform:scale(1.08)}",
     ".btn svg{display:block;width:40px;height:40px;border-radius:20px}",
@@ -111,7 +124,7 @@
     "select{flex:1}",
     ".row{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}",
     "button.act{border:1px solid #c5d0d6;background:#fff;border-radius:6px;padding:4px 8px;cursor:pointer}",
-    ".badge{pointer-events:none;position:fixed;right:12px;bottom:12px;background:rgba(16,32,40,.82);color:#fff;border-radius:6px;padding:4px 8px;font:12px Segoe UI,sans-serif;display:none}",
+    ".badge{pointer-events:none;position:fixed;right:12px;bottom:12px;z-index:2147483647;min-width:48px;min-height:18px;background:rgba(16,32,40,.82);color:#fff;border-radius:6px;padding:4px 8px;font:12px Segoe UI,sans-serif;display:none}",
     ".badge.show{display:block}",
     ".muted{color:#4d6a74;font-size:12px;margin-top:8px}"
   ].join("");
@@ -239,6 +252,8 @@
     var about = el("div", { className: "muted" });
     about.id = "about";
     panel.appendChild(about);
+    copyNote = el("div", { className: "muted", id: "copyStatus" });
+    panel.appendChild(copyNote);
     var copyLog = act("Copy debug log");
     copyLog.id = "copyLog";
     panel.appendChild(copyLog);
@@ -247,8 +262,10 @@
     shadow.appendChild(panel);
     shadow.appendChild(badge);
     root.appendChild(host);
+    watchHost();
 
     function sendSettings() {
+      if (applying) return;
       post({
         type: "settings",
         themeEnabled: design.value === "glass",
@@ -282,7 +299,12 @@
     on(zoomAuto, "click", function () { post({ type: "zoomAuto" }); });
 
     window.__webtopNativePanelApply = function (next) {
-      state = Object.assign(state, next || {});
+      next = next || {};
+      var seq = Number(next.seq || 0);
+      if (seq && seq < lastSeq) return;
+      if (seq) lastSeq = seq;
+      applying = true;
+      state = Object.assign(state, next);
       design.value = state.themeEnabled ? "glass" : "normal";
       wallpaper.value = state.wallpaper || "lagoon";
       opacity.value = String(state.opacity || 55);
@@ -300,6 +322,18 @@
       badge.textContent = bits.join("   ");
       if (bits.length) badge.classList.add("show");
       else badge.classList.remove("show");
+      if (copyNote && next.copyStatus) copyNote.textContent = next.copyStatus;
+      if (window.__webtopNativeApplyTheme) {
+        window.__webtopNativeApplyTheme({
+          themeEnabled: !!state.themeEnabled,
+          blurEnabled: !!state.blurEnabled,
+          blur: 8,
+          opacity: (Number(state.opacity) || 55) / 100,
+          wallpaperDataUrl: state.wallpaperDataUrl || ""
+        });
+      }
+      applying = false;
+      post({ type: "applied", seq: lastSeq, glass: state.themeEnabled ? 1 : 0, badge: bits.length ? 1 : 0 });
     };
 
     window.__webtopNativeOpenPanel = function () {
@@ -308,11 +342,44 @@
     return true;
   }
 
+  function attachHost() {
+    if (!host || !document.documentElement) return;
+    if (host.parentNode !== document.documentElement) {
+      document.documentElement.appendChild(host);
+    }
+  }
+
+  function watchHost() {
+    if (!document.documentElement || window.__wtnWatch) return;
+    window.__wtnWatch = true;
+    var observer = new MutationObserver(function () { attachHost(); });
+    observer.observe(document.documentElement, { childList: true });
+  }
+
+  function onHostMessage(event) {
+    var data = event && event.data;
+    if (typeof data === "string") {
+      try { data = JSON.parse(data); } catch (e) { return; }
+    }
+    if (data && data.type === "state" && window.__webtopNativePanelApply) {
+      window.__webtopNativePanelApply(data);
+    }
+  }
+
+  try {
+    if (window.chrome && window.chrome.webview && window.chrome.webview.addEventListener) {
+      window.chrome.webview.addEventListener("message", onHostMessage);
+    }
+  } catch (e4) {}
+
   function start() {
+    if (started) return;
     if (!ensure()) {
       setTimeout(start, 20);
       return;
     }
+    started = true;
+    attachHost();
     post({ type: "panelReady" });
   }
 

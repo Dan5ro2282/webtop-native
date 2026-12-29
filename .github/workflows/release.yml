@@ -31,6 +31,7 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           python tests/panel_csp.py
+          python tests/panel_spa.py
 
   windows:
     needs: [test]
@@ -127,7 +128,7 @@ jobs:
             WebTopNative-Linux.tar.gz
           fail_on_unmatched_files: true
           body: |
-            What's new in 1.5.1: settings on the page work again. The corner button is now the app logo. About can copy a debug log if something still fails.
+            What's new in 1.5.2: the settings panel now keeps the choice you make. Glass, the FPS and ping badge, and Copy debug log work from the page. The log shows whether the page applied the change.
 
             Windows: unzip and run WebTopNative.exe. Windows 10 and 11 already include WebView2 for most installs.
             Linux: install the GTK/WebKit packages listed in the README, then run ./install.sh.

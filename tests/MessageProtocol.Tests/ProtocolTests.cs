@@ -80,6 +80,16 @@ namespace WebTopNative.Tests
         }
 
         [Fact]
+        public void ParsesAppliedAck()
+        {
+            var message = MessageProtocol.Parse("{\"type\":\"applied\",\"seq\":4,\"glass\":1}");
+            Assert.NotNull(message);
+            Assert.Equal("applied", message!.Type);
+            Assert.Equal(4, message.Seq);
+            Assert.Equal(1, message.Glass);
+        }
+
+        [Fact]
         public void SpacedJsonStillReadsBooleans()
         {
             var message = MessageProtocol.Parse("{\"type\": \"settings\", \"themeEnabled\": true, \"opacity\": 70}");

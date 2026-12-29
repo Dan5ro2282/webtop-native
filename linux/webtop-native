@@ -429,8 +429,11 @@ class WebTopWindow(Gtk.Window):
             "blurEnabled": bool(self.settings.get("blurEnabled", False)),
             "showFps": bool(self.settings.get("showFps", False)),
             "showPing": bool(self.settings.get("showPing", False)),
-            "version": "1.5.1",
+            "type": "state",
+            "seq": int(self.settings.get("_seq", 0)) + 1,
+            "version": "1.5.2",
         }
+        self.settings["_seq"] = int(payload["seq"])
         self._run_js(
             "window.__webtopNativePanelApply && window.__webtopNativePanelApply(%s);" % json.dumps(payload)
         )

@@ -22,6 +22,11 @@ namespace WebTopNative
         private readonly string _settingsFile;
         private readonly AppSettings _settings;
         private CoreWebView2Environment? _environment;
+        private string? _bootstrapScriptId;
+        private int _stateSeq;
+        private string _copyStatus = "";
+        private string _wallpaperCacheKey = "";
+        private string _wallpaperCacheUrl = "";
         private NotifyService? _notify;
         private SettingsForm? _settingsForm;
         private bool _showingError;
@@ -301,9 +306,10 @@ namespace WebTopNative
             core.Settings.IsZoomControlEnabled = true;
 
             var bootstrap = ThemeHost.BuildBootstrapScript();
-            if (!string.IsNullOrWhiteSpace(bootstrap))
+            if (_bootstrapScriptId == null && !string.IsNullOrWhiteSpace(bootstrap))
             {
-                await core.AddScriptToExecuteOnDocumentCreatedAsync(bootstrap);
+                _bootstrapScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(bootstrap);
+                DebugLog.Write("inject once");
             }
 
             core.DocumentTitleChanged += (_, __) =>
@@ -417,7 +423,7 @@ namespace WebTopNative
                     return;
                 }
 
-                DebugLog.Write("msg " + message.Type);
+                DebugLog.Write("received " + message.Type);
                 if (message.Type == "fps")
                 {
                     _lastFps = message.Fps;
@@ -425,6 +431,12 @@ namespace WebTopNative
                     if (!string.IsNullOrEmpty(message.WorstMs)) _fpsDetail += "  worst " + message.WorstMs + " ms";
                     if (!string.IsNullOrEmpty(message.Low1Ms)) _fpsDetail += "  1% " + message.Low1Ms + " ms";
                     _ = PushHostStateAsync();
+                    return;
+                }
+
+                if (message.Type == "applied")
+                {
+                    DebugLog.Write("applied glass=" + message.Glass + " seq=" + message.Seq);
                     return;
                 }
 
@@ -839,8 +851,23 @@ namespace WebTopNative
 
             var fpsText = _settings.ShowFps ? _fpsDetail : "";
             var pingText = _settings.ShowPing ? "Ping " + _lastPing : "";
+            _stateSeq += 1;
+            var wallpaper = "";
+            try
+            {
+                wallpaper = CurrentWallpaperDataUrl();
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Write("wallpaper failed " + ex.GetType().Name);
+            }
+
             var json = "{"
+                + "\"type\":\"state\","
+                + "\"seq\":" + _stateSeq + ","
                 + "\"themeEnabled\":" + (_settings.ThemeEnabled ? "true" : "false") + ","
+                + "\"wallpaperDataUrl\":" + ThemeHost.Quote(wallpaper) + ","
+                + "\"copyStatus\":\"" + _copyStatus + "\","
                 + "\"wallpaper\":\"" + _settings.Wallpaper + "\","
                 + "\"opacity\":" + _settings.Opacity + ","
                 + "\"blurEnabled\":" + (_settings.BlurEnabled ? "true" : "false") + ","
@@ -856,10 +883,71 @@ namespace WebTopNative
                 + "}";
             try
             {
-                await _webView.CoreWebView2.ExecuteScriptAsync(
-                    "window.__webtopNativePanelApply && window.__webtopNativePanelApply(" + json + ");");
+                _webView.CoreWebView2.PostWebMessageAsJson(json);
+                DebugLog.Write("posted state seq=" + _stateSeq + " glass=" + (_settings.ThemeEnabled ? "1" : "0"));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                DebugLog.Write("posted state failed " + ex.GetType().Name);
+                try
+                {
+                    await _webView.CoreWebView2.ExecuteScriptAsync(
+                        "window.__webtopNativePanelApply && window.__webtopNativePanelApply(" + json + ");");
+                    DebugLog.Write("posted state fallback seq=" + _stateSeq);
+                }
+                catch (Exception fallback)
+                {
+                    DebugLog.Write("posted state fallback failed " + fallback.GetType().Name);
+                }
+            }
+        }
+
+        private string CurrentWallpaperDataUrl()
+        {
+            if (!_settings.ThemeEnabled)
+            {
+                return "";
+            }
+
+            var path = ThemeHost.WallpaperPath(_settings, _dataFolder);
+            var key = path + "|" + _settings.Wallpaper + "|" + _settings.CustomWallpaper;
+            if (key == _wallpaperCacheKey && !string.IsNullOrEmpty(_wallpaperCacheUrl))
+            {
+                return _wallpaperCacheUrl;
+            }
+
+            _wallpaperCacheUrl = ThemeHost.ToDataUrl(ThemeHost.PrepareWallpaper(_settings, _dataFolder));
+            _wallpaperCacheKey = key;
+            return _wallpaperCacheUrl;
+        }
+
+        private void CopyDebugLog()
+        {
+            void Run()
+            {
+                try
+                {
+                    var text = DebugLog.ReadAll();
+                    Clipboard.SetText(string.IsNullOrEmpty(text) ? " " : text);
+                    _copyStatus = "Copied";
+                    DebugLog.Write("copyLog ok");
+                }
+                catch (Exception ex)
+                {
+                    _copyStatus = "Copy failed";
+                    DebugLog.Write("copyLog failed " + ex.GetType().Name);
+                }
+
+                _ = PushHostStateAsync();
+            }
+
+            if (InvokeRequired)
+            {
+                BeginInvoke((Action)Run);
+                return;
+            }
+
+            Run();
         }
 
         private void HandlePanelMessage(PageMessage message)
@@ -885,8 +973,7 @@ namespace WebTopNative
                 if (!string.IsNullOrEmpty(message.Wallpaper)) _settings.Wallpaper = message.Wallpaper;
                 if (!string.IsNullOrEmpty(message.Sound)) _settings.Sound = message.Sound;
                 _settings.Save(_settingsFile);
-                DebugLog.Write("settings glass=" + (_settings.ThemeEnabled ? "1" : "0") + " fps=" + (_settings.ShowFps ? "1" : "0") + " ping=" + (_settings.ShowPing ? "1" : "0"));
-                _ = ApplyThemeAsync();
+                DebugLog.Write("saved glass=" + (_settings.ThemeEnabled ? "1" : "0") + " fps=" + (_settings.ShowFps ? "1" : "0") + " ping=" + (_settings.ShowPing ? "1" : "0"));
                 _ = SyncFpsProbeAsync();
                 UpdatePingTimer();
                 _ = PushHostStateAsync();
@@ -960,15 +1047,7 @@ namespace WebTopNative
 
             if (message.Type == "copyLog")
             {
-                try
-                {
-                    Clipboard.SetText(DebugLog.ReadAll());
-                    DebugLog.Write("copyLog");
-                }
-                catch (Exception ex)
-                {
-                    DebugLog.Write("copyLog failed " + ex.GetType().Name);
-                }
+                CopyDebugLog();
                 return;
             }
 
