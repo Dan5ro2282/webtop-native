@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1400 360" width="1400" height="360" role="img" aria-label="WebTop Native">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0A3D4D"/>
+      <stop offset="1" stop-color="#0E7490"/>
+    </linearGradient>
+  </defs>
+  <rect width="1400" height="360" fill="url(#bg)"/>
+  <circle cx="1230" cy="170" r="250" fill="#67E8F9" fill-opacity="0.11"/>
+  <circle cx="80" cy="340" r="200" fill="#083844" fill-opacity="0.2"/>
+  <image xlink:href="icon-256.png" href="icon-256.png" x="88" y="70" width="220" height="220"/>
+  <text x="350" y="188" font-family="Inter, Segoe UI, sans-serif" font-size="78" font-weight="600" fill="#F0FDFF">WebTop Native</text>
+  <text x="352" y="236" font-family="Inter, Segoe UI, sans-serif" font-size="28" fill="#A5F3FC">A desktop window for WebTop SmartSchool</text>
+</svg>

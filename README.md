@@ -1,0 +1,86 @@
+<p align="center">
+  <img src="assets/banner.png" alt="WebTop Native" width="720">
+</p>
+
+<p align="center">
+  WebTop in its own window, instead of another browser tab.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Dan5ro2282/webtop-native/releases/latest"><img src="https://img.shields.io/github/v/release/Dan5ro2282/webtop-native?label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-0E7490" alt="Platforms: Windows | Linux">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Dan5ro2282/webtop-native/releases/latest/download/WebTopNative-Windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+  &nbsp;
+  <a href="https://github.com/Dan5ro2282/webtop-native/releases/latest/download/WebTopNative-Linux.tar.gz"><img src="https://img.shields.io/badge/Download-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for Linux"></a>
+</p>
+
+## Why
+
+WebTop only works in a browser. I wanted it as a normal app for me and my classmates, and this is free for every student in Israel.
+
+## Features
+
+- Own window, not a browser tab
+- Stays logged in after you close it
+- Window title follows the page
+- F5 or Ctrl+R reloads, Alt+Left / Alt+Right goes back and forward
+- Links to other sites open in your normal browser
+- If the internet is down, you get a Retry screen
+
+## Install
+
+### Windows
+
+1. Download `WebTopNative-Windows-x64.zip` and unzip it.
+2. Run `WebTopNative.exe`.
+
+Windows 10 and 11 already include the WebView2 runtime on most machines. If the app says it is missing, install it from [Microsoft's WebView2 page](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+### Linux
+
+Install the GTK and WebKit packages, then run the installer:
+
+```bash
+sudo apt install python3-gi gir1.2-webkit2-4.1
+tar -xzf WebTopNative-Linux.tar.gz
+cd WebTopNative-Linux
+./install.sh
+```
+
+That copies the app to `~/.local/bin` and adds a menu entry. You can also run `./webtop-native` from the extracted folder without installing.
+
+## Build from source
+
+Windows (needs the .NET SDK):
+
+```bash
+dotnet build windows/WebTopNative.csproj -c Release
+```
+
+The exe lands in `windows/bin/Release/net48/`.
+
+Linux: install the packages above, then run `python3 linux/webtop-native`.
+
+## Roadmap
+
+- Homework and message notifications
+- Offline homework list
+- Hebrew, Russian, and English UI
+- macOS build
+- Tests
+
+## Contributing
+
+PRs are welcome. If something is broken on your school's WebTop, open an issue and say what happened.
+
+## Note
+
+This is an unofficial project. It is not affiliated with SmartSchool or the Ministry of Education.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""WebTop Native — a desktop window for WebTop SmartSchool."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from urllib.parse import urlparse
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+try:
+    gi.require_version("WebKit2", "4.1")
+except ValueError:
+    gi.require_version("WebKit2", "4.0")
+
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2  # noqa: E402
+
+APP_ID = "webtop-native"
+APP_NAME = "WebTop Native"
+HOME_URL = "https://webtop.smartschool.co.il"
+DATA_DIR = os.path.join(os.path.expanduser("~"), ".local", "share", "webtop-native")
+STATE_FILE = os.path.join(DATA_DIR, "window-state.json")
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def host_matches(host: str, domain: str) -> bool:
+    host = host.rstrip(".").lower()
+    return host == domain or host.endswith("." + domain)
+
+
+def is_in_app_uri(uri: str | None) -> bool:
+    if not uri:
+        return True
+    parsed = urlparse(uri)
+    if parsed.scheme in ("about", "data", "blob", ""):
+        return True
+    if parsed.scheme not in ("http", "https"):
+        return False
+    host = (parsed.hostname or "").lower()
+    if host_matches(host, "smartschool.co.il"):
+        return True
+    if host_matches(host, "edu.gov.il") or host_matches(host, "education.gov.il"):
+        return True
+    path = parsed.path or ""
+    if "recaptcha" in path.lower() and (
+        host_matches(host, "google.com")
+        or host_matches(host, "gstatic.com")
+        or host_matches(host, "recaptcha.net")
+        or host_matches(host, "googleapis.com")
+    ):
+        return True
+    return False
+
+
+def open_external(uri: str) -> None:
+    try:
+        Gio.AppInfo.launch_default_for_uri(uri, None)
+    except GLib.Error:
+        try:
+            Gtk.show_uri_on_window(None, uri, Gdk.CURRENT_TIME)
+        except GLib.Error:
+            pass
+
+
+def find_icon() -> str | None:
+    candidates = [
+        os.path.join(HERE, "icon.png"),
+        os.path.join(HERE, "..", "assets", "icon-256.png"),
+        os.path.expanduser("~/.local/share/icons/hicolor/256x256/apps/webtop-native.png"),
+        os.path.expanduser("~/.local/share/pixmaps/webtop-native.png"),
+    ]
+    for path in candidates:
+        path = os.path.abspath(path)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+class WebTopWindow(Gtk.Window):
+    def __init__(self) -> None:
+        super().__init__(title=APP_NAME)
+        self.set_default_size(1280, 800)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_wmclass(APP_ID, APP_NAME)
+        icon = find_icon()
+        if icon:
+            try:
+                self.set_icon_from_file(icon)
+            except GLib.Error:
+                pass
+
+        os.makedirs(DATA_DIR, exist_ok=True)
+        cache_dir = os.path.join(DATA_DIR, "cache")
+        os.makedirs(cache_dir, exist_ok=True)
+
+        data_manager = WebKit2.WebsiteDataManager(
+            base_data_directory=DATA_DIR,
+            base_cache_directory=cache_dir,
+        )
+        self.context = WebKit2.WebContext.new_with_website_data_manager(data_manager)
+        cookie_manager = self.context.get_cookie_manager()
+        cookie_manager.set_persistent_storage(
+            os.path.join(DATA_DIR, "cookies.sqlite"),
+            WebKit2.CookiePersistentStorage.SQLITE,
+        )
+
+        self.webview = WebKit2.WebView.new_with_context(self.context)
+        settings = self.webview.get_settings()
+        settings.set_enable_developer_extras(False)
+        settings.set_javascript_can_open_windows_automatically(True)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.add_named(self.webview, "page")
+        self.stack.add_named(self._build_error_page(), "error")
+        self.add(self.stack)
+
+        self.webview.connect("notify::title", self._on_title)
+        self.webview.connect("decide-policy", self._on_decide_policy)
+        self.webview.connect("create", self._on_create)
+        self.webview.connect("load-failed", self._on_load_failed)
+        self.webview.connect("load-changed", self._on_load_changed)
+        self.connect("key-press-event", self._on_key)
+        self.connect("delete-event", self._on_delete)
+
+        self._restore_window_state()
+        self.webview.load_uri(HOME_URL)
+
+    def _build_error_page(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_halign(Gtk.Align.CENTER)
+        box.set_valign(Gtk.Align.CENTER)
+
+        title = Gtk.Label()
+        title.set_markup("<span size='xx-large' weight='bold'>No internet connection</span>")
+        body = Gtk.Label(
+            label="WebTop Native could not reach the school site.\nCheck your connection, then try again."
+        )
+        body.set_justify(Gtk.Justification.CENTER)
+
+        retry = Gtk.Button(label="Retry")
+        retry.set_size_request(120, 36)
+        retry.connect("clicked", lambda *_: self._retry())
+
+        box.pack_start(title, False, False, 0)
+        box.pack_start(body, False, False, 0)
+        box.pack_start(retry, False, False, 8)
+
+        wrap = Gtk.EventBox()
+        wrap.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(0.94, 0.99, 1.0, 1.0))
+        wrap.add(box)
+        return wrap
+
+    def _on_title(self, webview: WebKit2.WebView, _pspec) -> None:
+        title = webview.get_title()
+        self.set_title(title if title else APP_NAME)
+
+    def _on_decide_policy(self, _webview, decision, decision_type) -> bool:
+        if decision_type not in (
+            WebKit2.PolicyDecisionType.NAVIGATION_ACTION,
+            WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION,
+        ):
+            return False
+        action = decision.get_navigation_action()
+        request = action.get_request()
+        uri = request.get_uri() if request else None
+        if is_in_app_uri(uri):
+            return False
+        decision.ignore()
+        if uri:
+            open_external(uri)
+        return True
+
+    def _on_create(self, _webview, navigation_action):
+        request = navigation_action.get_request()
+        uri = request.get_uri() if request else None
+        if uri and not is_in_app_uri(uri):
+            open_external(uri)
+            return None
+        if uri:
+            self.webview.load_uri(uri)
+        return None
+
+    def _on_load_failed(self, _webview, _event, _uri, error) -> bool:
+        if error.matches(WebKit2.NetworkError.quark(), WebKit2.NetworkError.CANCELLED):
+            return False
+        self.stack.set_visible_child_name("error")
+        self.set_title(APP_NAME)
+        return True
+
+    def _on_load_changed(self, _webview, event) -> None:
+        if event == WebKit2.LoadEvent.STARTED:
+            self.stack.set_visible_child_name("page")
+
+    def _retry(self) -> None:
+        self.stack.set_visible_child_name("page")
+        current = self.webview.get_uri()
+        if current and current != "about:blank":
+            self.webview.reload()
+        else:
+            self.webview.load_uri(HOME_URL)
+
+    def _on_key(self, _widget, event) -> bool:
+        key = event.keyval
+        ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
+        alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
+
+        if key == Gdk.KEY_F5 or (ctrl and key in (Gdk.KEY_r, Gdk.KEY_R)):
+            if self.stack.get_visible_child_name() == "error":
+                self._retry()
+            else:
+                self.webview.reload()
+            return True
+        if alt and key == Gdk.KEY_Left:
+            if self.webview.can_go_back():
+                self.webview.go_back()
+            return True
+        if alt and key == Gdk.KEY_Right:
+            if self.webview.can_go_forward():
+                self.webview.go_forward()
+            return True
+        return False
+
+    def _restore_window_state(self) -> None:
+        try:
+            with open(STATE_FILE, encoding="utf-8") as fh:
+                state = json.load(fh)
+            width = max(800, int(state.get("width", 1280)))
+            height = max(500, int(state.get("height", 800)))
+            self.resize(width, height)
+            if "x" in state and "y" in state:
+                self.move(int(state["x"]), int(state["y"]))
+            if state.get("maximized"):
+                self.maximize()
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            pass
+
+    def _save_window_state(self) -> None:
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            maximized = self.is_maximized()
+            width, height = self.get_size()
+            x, y = self.get_position()
+            with open(STATE_FILE, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "x": x,
+                        "y": y,
+                        "width": width,
+                        "height": height,
+                        "maximized": maximized,
+                    },
+                    fh,
+                )
+        except OSError:
+            pass
+
+    def _on_delete(self, *_args) -> bool:
+        self._save_window_state()
+        return False
+
+
+def main() -> int:
+    win = WebTopWindow()
+    win.connect("destroy", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build
+        run: dotnet build windows/WebTopNative.csproj -c Release
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "windows/bin/Release/net48",
+            "windows/bin/x64/Release/net48"
+          )
+          $out = $candidates | Where-Object { Test-Path (Join-Path $_ "WebTopNative.exe") } | Select-Object -First 1
+          if (-not $out) {
+            Write-Host "Build output:"
+            Get-ChildItem -Recurse windows/bin | Select-Object FullName
+            throw "WebTopNative.exe was not found in the Release output."
+          }
+          $loader = Join-Path $out "runtimes/win-x64/native/WebView2Loader.dll"
+          if (-not (Test-Path $loader) -and -not (Test-Path (Join-Path $out "WebView2Loader.dll"))) {
+            throw "WebView2Loader.dll is missing from the build output."
+          }
+          Compress-Archive -Path (Join-Path $out "*") -DestinationPath WebTopNative-Windows-x64.zip -Force
+          Get-Item WebTopNative-Windows-x64.zip | Format-List Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip
+          path: WebTopNative-Windows-x64.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package
+        run: |
+          mkdir -p dist/WebTopNative-Linux
+          cp -a linux/. dist/WebTopNative-Linux/
+          chmod +x dist/WebTopNative-Linux/webtop-native dist/WebTopNative-Linux/install.sh
+          tar -czf WebTopNative-Linux.tar.gz -C dist WebTopNative-Linux
+          ls -l WebTopNative-Linux.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-tar
+          path: WebTopNative-Linux.tar.gz
+
+  release:
+    needs: [windows, linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-zip
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-tar
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            WebTopNative-Windows-x64.zip
+            WebTopNative-Linux.tar.gz
+          fail_on_unmatched_files: true
+          body: |
+            First public build of WebTop Native.
+
+            Windows: unzip and run WebTopNative.exe. Windows 10 and 11 already include WebView2 for most installs.
+            Linux: install the GTK/WebKit packages listed in the README, then run ./install.sh.
+
+            This is an unofficial project. It is not affiliated with SmartSchool or the Ministry of Education.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

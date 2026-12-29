@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=WebTop Native
+Comment=Desktop client for WebTop SmartSchool
+Exec=webtop-native
+Icon=webtop-native
+Terminal=false
+Type=Application
+Categories=Education;Network;
+StartupNotify=true
+StartupWMClass=webtop-native
+Keywords=webtop;smartschool;school;
