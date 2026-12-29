@@ -431,7 +431,7 @@ class WebTopWindow(Gtk.Window):
             "showPing": bool(self.settings.get("showPing", False)),
             "type": "state",
             "seq": int(self.settings.get("_seq", 0)) + 1,
-            "version": "1.5.2",
+            "version": "1.5.3",
         }
         self.settings["_seq"] = int(payload["seq"])
         self._run_js(

@@ -430,13 +430,13 @@ namespace WebTopNative
                     _fpsDetail = "FPS " + _lastFps;
                     if (!string.IsNullOrEmpty(message.WorstMs)) _fpsDetail += "  worst " + message.WorstMs + " ms";
                     if (!string.IsNullOrEmpty(message.Low1Ms)) _fpsDetail += "  1% " + message.Low1Ms + " ms";
-                    _ = PushHostStateAsync();
+                    PushBadge();
                     return;
                 }
 
                 if (message.Type == "applied")
                 {
-                    DebugLog.Write("applied glass=" + message.Glass + " seq=" + message.Seq);
+                    DebugLog.Write("applied " + message.Raw);
                     return;
                 }
 
@@ -840,6 +840,26 @@ namespace WebTopNative
         private void UpdateOverlay()
         {
             _ = PushHostStateAsync();
+        }
+
+        private void PushBadge()
+        {
+            if (_webView.CoreWebView2 == null)
+            {
+                return;
+            }
+
+            var fpsText = _settings.ShowFps ? _fpsDetail : "";
+            var pingText = _settings.ShowPing ? "Ping " + _lastPing : "";
+            var json = "{\"type\":\"badge\",\"fpsText\":\"" + fpsText + "\",\"pingText\":\"" + pingText + "\"}";
+            try
+            {
+                _webView.CoreWebView2.PostWebMessageAsJson(json);
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Write("badge failed " + ex.GetType().Name);
+            }
         }
 
         private async System.Threading.Tasks.Task PushHostStateAsync()

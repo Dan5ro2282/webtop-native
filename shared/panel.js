@@ -75,39 +75,32 @@
     return node;
   }
 
+  function svgNode(name, attrs) {
+    var node = document.createElementNS("http://www.w3.org/2000/svg", name);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+    }
+    return node;
+  }
+
   function logoSvg() {
-    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 512 512");
-    svg.setAttribute("width", "40");
-    svg.setAttribute("height", "40");
-    svg.setAttribute("aria-hidden", "true");
-    svg.innerHTML = [
-      '<defs>',
-      '<linearGradient id="wtBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0A3D4D"/><stop offset="0.55" stop-color="#0E7490"/><stop offset="1" stop-color="#155E75"/></linearGradient>',
-      '<linearGradient id="wtA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#A5F3FC"/><stop offset="1" stop-color="#22D3EE"/></linearGradient>',
-      '<linearGradient id="wtB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67E8F9"/><stop offset="1" stop-color="#06B6D4"/></linearGradient>',
-      '<linearGradient id="wtC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22D3EE"/><stop offset="1" stop-color="#0E7490"/></linearGradient>',
-      '<linearGradient id="wtD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0891B2"/><stop offset="1" stop-color="#155E75"/></linearGradient>',
-      '<linearGradient id="wtCap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8FAFC"/><stop offset="1" stop-color="#D6EEF4"/></linearGradient>',
-      '</defs>',
-      '<rect width="512" height="512" rx="112" fill="url(#wtBg)"/>',
-      '<rect x="86" y="168" width="340" height="248" rx="28" fill="#F0FDFF"/>',
-      '<path d="M86 196c0-15.5 12.5-28 28-28h284c15.5 0 28 12.5 28 28v28H86v-28z" fill="#0C4A5A"/>',
-      '<circle cx="118" cy="182" r="7" fill="#67E8F9"/>',
-      '<circle cx="142" cy="182" r="7" fill="#22D3EE"/>',
-      '<circle cx="166" cy="182" r="7" fill="#0891B2"/>',
-      '<rect x="110" y="216" width="138" height="84" rx="14" fill="url(#wtA)"/>',
-      '<rect x="264" y="216" width="138" height="84" rx="14" fill="url(#wtB)"/>',
-      '<rect x="110" y="314" width="138" height="78" rx="14" fill="url(#wtC)"/>',
-      '<rect x="264" y="314" width="138" height="78" rx="14" fill="url(#wtD)"/>',
-      '<g transform="translate(256 118)">',
-      '<path d="M-86 8 L0 -28 L86 8 L0 44 Z" fill="url(#wtCap)" stroke="#E2F4F8" stroke-width="3"/>',
-      '<path d="M-34 20 v22 c0 16 15 28 34 28 s34-12 34-28 V20" fill="#E8F6FA" stroke="#C5E4EC" stroke-width="3"/>',
-      '<circle cx="0" cy="8" r="7" fill="#F5C542"/>',
-      '<path d="M0 8 C28 18 46 42 52 78" fill="none" stroke="#F5C542" stroke-width="6" stroke-linecap="round"/>',
-      '<path d="M46 78 h14 l-4 22 h-8 z" fill="#E8B423"/>',
-      '</g>'
-    ].join("");
+    var svg = svgNode("svg", { viewBox: "0 0 512 512", width: "40", height: "40", "aria-hidden": "true" });
+    svg.appendChild(svgNode("rect", { width: "512", height: "512", rx: "112", fill: "#0E7490" }));
+    svg.appendChild(svgNode("rect", { x: "86", y: "168", width: "340", height: "248", rx: "28", fill: "#F0FDFF" }));
+    svg.appendChild(svgNode("path", { d: "M86 196c0-15.5 12.5-28 28-28h284c15.5 0 28 12.5 28 28v28H86v-28z", fill: "#0C4A5A" }));
+    svg.appendChild(svgNode("circle", { cx: "118", cy: "182", r: "7", fill: "#67E8F9" }));
+    svg.appendChild(svgNode("circle", { cx: "142", cy: "182", r: "7", fill: "#22D3EE" }));
+    svg.appendChild(svgNode("circle", { cx: "166", cy: "182", r: "7", fill: "#0891B2" }));
+    svg.appendChild(svgNode("rect", { x: "110", y: "216", width: "138", height: "84", rx: "14", fill: "#67E8F9" }));
+    svg.appendChild(svgNode("rect", { x: "264", y: "216", width: "138", height: "84", rx: "14", fill: "#22D3EE" }));
+    svg.appendChild(svgNode("rect", { x: "110", y: "314", width: "138", height: "78", rx: "14", fill: "#06B6D4" }));
+    svg.appendChild(svgNode("rect", { x: "264", y: "314", width: "138", height: "78", rx: "14", fill: "#0E7490" }));
+    var cap = svgNode("g", { transform: "translate(256 118)" });
+    cap.appendChild(svgNode("path", { d: "M-86 8 L0 -28 L86 8 L0 44 Z", fill: "#F8FAFC", stroke: "#E2F4F8", "stroke-width": "3" }));
+    cap.appendChild(svgNode("path", { d: "M-34 20 v22 c0 16 15 28 34 28 s34-12 34-28 V20", fill: "#E8F6FA", stroke: "#C5E4EC", "stroke-width": "3" }));
+    cap.appendChild(svgNode("circle", { cx: "0", cy: "8", r: "7", fill: "#F5C542" }));
+    cap.appendChild(svgNode("path", { d: "M0 8 C28 18 46 42 52 78", fill: "none", stroke: "#F5C542", "stroke-width": "6", "stroke-linecap": "round" }));
+    svg.appendChild(cap);
     return svg;
   }
 
@@ -333,7 +326,48 @@
         });
       }
       applying = false;
-      post({ type: "applied", seq: lastSeq, glass: state.themeEnabled ? 1 : 0, badge: bits.length ? 1 : 0 });
+      reportApplied(bits.length ? 1 : 0);
+    };
+
+    function reportApplied(badgeOn) {
+      var diag = window.__webtopNativeGlassDiag ? window.__webtopNativeGlassDiag() : {};
+      var rect = badge.getBoundingClientRect();
+      var cs = window.getComputedStyle(badge);
+      post({
+        type: "applied",
+        seq: lastSeq,
+        glass: state.themeEnabled ? 1 : 0,
+        badge: badgeOn,
+        sheets: diag.sheets || 0,
+        sheet: diag.sheet || 0,
+        rules: diag.rules || 0,
+        matched: diag.matched || 0,
+        opaque: diag.opaque || 0,
+        wallpaper: diag.wallpaper || 0,
+        htmlBg: diag.htmlBg || "",
+        bodyBg: diag.bodyBg || "",
+        htmlSize: diag.htmlSize || "",
+        host: host && host.parentNode === document.documentElement ? 1 : 0,
+        badgeBox: Math.round(rect.width) + "x" + Math.round(rect.height) + "@" + Math.round(rect.x) + "," + Math.round(rect.y),
+        badgeCss: cs.display + "/" + cs.visibility + "/" + cs.opacity,
+        error: diag.error || ""
+      });
+    }
+
+    window.__webtopNativeGlassSettled = function () {
+      if (!state.themeEnabled) return;
+      reportApplied(badge.classList.contains("show") ? 1 : 0);
+    };
+
+    window.__webtopNativeBadge = function (fpsText, pingText) {
+      state.fpsText = fpsText || "";
+      state.pingText = pingText || "";
+      var bits = [];
+      if (state.showFps && state.fpsText) bits.push(state.fpsText);
+      if (state.showPing && state.pingText) bits.push(state.pingText);
+      badge.textContent = bits.join("   ");
+      if (bits.length) badge.classList.add("show");
+      else badge.classList.remove("show");
     };
 
     window.__webtopNativeOpenPanel = function () {
@@ -360,6 +394,10 @@
     var data = event && event.data;
     if (typeof data === "string") {
       try { data = JSON.parse(data); } catch (e) { return; }
+    }
+    if (data && data.type === "badge" && window.__webtopNativeBadge) {
+      window.__webtopNativeBadge(data.fpsText, data.pingText);
+      return;
     }
     if (data && data.type === "state" && window.__webtopNativePanelApply) {
       window.__webtopNativePanelApply(data);

@@ -82,6 +82,10 @@ The exe lands in `windows/bin/Release/net48/`.
 
 Linux: install the packages above, then run `python3 linux/webtop-native`.
 
+## What's new in 1.5.3
+
+Glass now shows through WebTop's white panels, including the ones painted with the site's own background colors. The FPS and ping badge updates on its own. If Glass or the badge is still hidden, Copy debug log includes what the page actually drew.
+
 ## What's new in 1.5.2
 
 The settings panel keeps the option you pick. Glass turns on and stays on. The FPS and ping badge shows in the corner. Copy debug log copies the log and the panel says Copied. The log now records whether the page applied the change.

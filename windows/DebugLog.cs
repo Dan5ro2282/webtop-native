@@ -91,9 +91,10 @@ namespace WebTopNative
             }
 
             var clean = message.Replace('\r', ' ').Replace('\n', ' ');
-            if (clean.Length > 300)
+            var limit = clean.StartsWith("applied ", StringComparison.Ordinal) ? 1200 : 300;
+            if (clean.Length > limit)
             {
-                clean = clean.Substring(0, 300);
+                clean = clean.Substring(0, limit);
             }
 
             return clean;
