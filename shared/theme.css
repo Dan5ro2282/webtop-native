@@ -1,6 +1,6 @@
 html.wt-theme {
-  --wt-blur: 18px;
-  --wt-glass: 0.58;
+  --wt-blur: 12px;
+  --wt-glass: 0.74;
   --wt-ink: #102028;
   --wt-muted: #1f3b46;
 }
@@ -50,17 +50,15 @@ html.wt-theme [class*="sidenav"],
 html.wt-theme [class*="drawer"],
 html.wt-theme [class*="sidebar"],
 html.wt-theme [class*="modal"],
-html.wt-theme [class*="dialog"],
-html.wt-theme [class*="popup"],
-html.wt-theme [class*="panel"] {
+html.wt-theme [class*="dialog"] {
   background: rgba(255, 255, 255, var(--wt-glass)) !important;
   background-color: rgba(255, 255, 255, var(--wt-glass)) !important;
   color: var(--wt-ink) !important;
-  backdrop-filter: blur(var(--wt-blur)) saturate(1.45);
-  -webkit-backdrop-filter: blur(var(--wt-blur)) saturate(1.45);
-  border: 1px solid rgba(255, 255, 255, 0.48) !important;
-  box-shadow: 0 10px 30px rgba(8, 30, 40, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
-  border-radius: 16px !important;
+  backdrop-filter: blur(var(--wt-blur)) saturate(1.15);
+  -webkit-backdrop-filter: blur(var(--wt-blur)) saturate(1.15);
+  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  box-shadow: 0 6px 18px rgba(8, 30, 40, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+  border-radius: 12px !important;
 }
 
 html.wt-theme header,

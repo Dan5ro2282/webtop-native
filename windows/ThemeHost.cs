@@ -86,7 +86,7 @@ namespace WebTopNative
 
         public static string BuildBootstrapScript()
         {
-            return ReadShared("layout.js") + "\n" + ReadShared("theme.js");
+            return ReadShared("layout.js") + "\n" + ReadShared("theme.js") + "\n" + ReadShared("notify.js");
         }
 
         public static string? PickImage(IWin32Window owner)

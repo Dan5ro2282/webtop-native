@@ -20,7 +20,9 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Build
-        run: dotnet build windows/WebTopNative.csproj -c Release
+        run: |
+          dotnet build windows/WebTopNative.csproj -c Release
+          dotnet build windows/Updater/WebTopNative.Updater.csproj -c Release
 
       - name: Package
         shell: pwsh
@@ -39,7 +41,16 @@ jobs:
           if (-not (Test-Path $loader) -and -not (Test-Path (Join-Path $out "WebView2Loader.dll"))) {
             throw "WebView2Loader.dll is missing from the build output."
           }
-          foreach ($needed in @("shared/layout.js", "shared/theme.js", "shared/theme.css", "shared/wallpapers/lagoon.jpg")) {
+          $updaterCandidates = @(
+            "windows/Updater/bin/Release/net48/WebTopNative.Updater.exe",
+            "windows/Updater/bin/x64/Release/net48/WebTopNative.Updater.exe"
+          )
+          $updater = $updaterCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $updater) {
+            throw "WebTopNative.Updater.exe was not found."
+          }
+          Copy-Item $updater (Join-Path $out "WebTopNative.Updater.exe") -Force
+          foreach ($needed in @("shared/layout.js", "shared/theme.js", "shared/theme.css", "shared/notify.js", "shared/wallpapers/lagoon.jpg", "WebTopNative.Updater.exe")) {
             if (-not (Test-Path (Join-Path $out $needed))) {
               throw "Missing $needed in the build output."
             }
@@ -92,7 +103,7 @@ jobs:
             WebTopNative-Linux.tar.gz
           fail_on_unmatched_files: true
           body: |
-            What's new in 1.1: fixed missing menu labels, fixed the page being cut off on the right, added a liquid glass theme with your own wallpaper, and zoom shortcuts.
+            What's new in 1.2: a cleaner native window and settings screen, links open in their own windows, tray notifications for new mail and alerts, and in-app updates.
 
             Windows: unzip and run WebTopNative.exe. Windows 10 and 11 already include WebView2 for most installs.
             Linux: install the GTK/WebKit packages listed in the README, then run ./install.sh.

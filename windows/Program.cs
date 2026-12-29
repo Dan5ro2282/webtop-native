@@ -10,6 +10,7 @@ namespace WebTopNative
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            AppIdentity.Apply();
             Application.Run(new MainForm());
         }
     }

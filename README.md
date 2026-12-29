@@ -29,9 +29,11 @@ WebTop only works in a browser. I wanted it as a normal app for me and my classm
 - Window title follows the page
 - F5 or Ctrl+R reloads, Alt+Left / Alt+Right goes back and forward
 - Ctrl+= / Ctrl+- / Ctrl+0 zoom in, out, and reset
-- Links to other sites open in your normal browser
+- Links and popups open in a separate window, so the WebTop page stays put
 - If the internet is down, you get a Retry screen
 - Optional glass theme with a wallpaper behind the site
+- On Windows, the app can sit in the tray and notify you about new mail and alerts
+- On Windows, Settings can check for a new release and install it
 
 ## Install
 
@@ -57,9 +59,9 @@ That copies the app to `~/.local/bin` and adds a menu entry. You can also run `.
 
 ## Themes
 
-The glass theme is on by default. Press Ctrl+, or open Settings to turn it off, pick one of the built-in wallpapers, or choose your own image. Blur and glass strength are in the same window, and they apply right away.
+The glass theme is on by default. Open Settings, or press Ctrl+, to turn it off, pick a wallpaper, or choose your own image. Blur and glass strength are on the Appearance tab.
 
-If a WebTop update makes the theme look wrong, turn it off. The site itself stays usable either way.
+On Windows, Settings also has Notifications, Updates, and About. If a WebTop update makes the theme look wrong, turn it off. The site itself stays usable either way.
 
 ## Build from source
 
@@ -75,7 +77,6 @@ Linux: install the packages above, then run `python3 linux/webtop-native`.
 
 ## Roadmap
 
-- Homework and message notifications
 - Offline homework list
 - Hebrew, Russian, and English UI
 - macOS build

@@ -8,6 +8,7 @@ import json
 import mimetypes
 import os
 import sys
+import urllib.request
 from urllib.parse import urlparse
 
 import gi
@@ -306,10 +307,11 @@ class WebTopWindow(Gtk.Window):
 
         self._restore_window_state()
         self.webview.load_uri(HOME_URL)
+        GLib.timeout_add(2500, self._check_updates_once)
 
     def _install_user_content(self) -> None:
         manager = self.webview.get_user_content_manager()
-        source = read_shared("layout.js") + "\n" + read_shared("theme.js")
+        source = read_shared("layout.js") + "\n" + read_shared("theme.js") + "\n" + read_shared("notify.js")
         if source.strip():
             script = WebKit2.UserScript.new(
                 source,
@@ -419,18 +421,20 @@ class WebTopWindow(Gtk.Window):
             return False
         decision.ignore()
         if uri:
-            open_external(uri)
+            self.open_popup(uri)
         return True
+
+    def open_popup(self, uri: str | None = None) -> WebKit2.WebView:
+        popup = PopupWindow(self.context, self.settings)
+        popup.show_all()
+        if uri:
+            popup.webview.load_uri(uri)
+        return popup.webview
 
     def _on_create(self, _webview, navigation_action):
         request = navigation_action.get_request()
         uri = request.get_uri() if request else None
-        if uri and not is_in_app_uri(uri):
-            open_external(uri)
-            return None
-        if uri:
-            self.webview.load_uri(uri)
-        return None
+        return self.open_popup(uri)
 
     def _on_load_failed(self, _webview, _event, _uri, error) -> bool:
         if error.matches(WebKit2.NetworkError.quark(), WebKit2.NetworkError.CANCELLED):
@@ -520,10 +524,68 @@ class WebTopWindow(Gtk.Window):
         except OSError:
             pass
 
+    def _check_updates_once(self) -> bool:
+        try:
+            req = urllib.request.Request(
+                "https://api.github.com/repos/Dan5ro2282/webtop-native/releases/latest",
+                headers={"User-Agent": "WebTopNative"},
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            tag = str(data.get("tag_name") or "").lstrip("vV")
+            if tag and tag != "1.2.0":
+                dialog = Gtk.MessageDialog(
+                    transient_for=self,
+                    flags=0,
+                    message_type=Gtk.MessageType.INFO,
+                    buttons=Gtk.ButtonsType.OK,
+                    text="WebTop Native " + tag + " is available.",
+                )
+                dialog.format_secondary_text(
+                    "Download it from https://github.com/Dan5ro2282/webtop-native/releases/latest"
+                )
+                dialog.run()
+                dialog.destroy()
+        except Exception:
+            pass
+        return False
+
     def _on_delete(self, *_args) -> bool:
         self._save_window_state()
         save_settings(self.settings)
         return False
+
+
+class PopupWindow(Gtk.Window):
+    def __init__(self, context: WebKit2.WebContext, settings: dict) -> None:
+        super().__init__(title=APP_NAME)
+        self.settings = settings
+        self.set_default_size(1100, 760)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        icon = find_icon()
+        if icon:
+            try:
+                self.set_icon_from_file(icon)
+            except GLib.Error:
+                pass
+        self.webview = WebKit2.WebView.new_with_context(context)
+        self.add(self.webview)
+        self.webview.connect("notify::title", self._on_title)
+        self.webview.connect("create", self._on_create)
+        self.connect("destroy", lambda *_: None)
+
+    def _on_title(self, webview: WebKit2.WebView, _pspec) -> None:
+        title = webview.get_title()
+        self.set_title(title if title else APP_NAME)
+
+    def _on_create(self, _webview, navigation_action):
+        request = navigation_action.get_request()
+        uri = request.get_uri() if request else None
+        popup = PopupWindow(self.webview.get_context(), self.settings)
+        popup.show_all()
+        if uri:
+            popup.webview.load_uri(uri)
+        return popup.webview
 
 
 def main() -> int:

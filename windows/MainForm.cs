@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -12,16 +13,19 @@ namespace WebTopNative
     {
         private readonly WebView2 _webView;
         private readonly Panel _errorPanel;
-        private readonly Label _errorTitle;
-        private readonly Label _errorBody;
-        private readonly Button _retryButton;
         private readonly MenuStrip _menu;
+        private readonly ToolStrip _toolbar;
+        private readonly Timer _pollTimer;
         private readonly string _dataFolder;
         private readonly string _stateFile;
         private readonly string _settingsFile;
         private readonly AppSettings _settings;
-        private bool _showingError;
+        private CoreWebView2Environment? _environment;
+        private NotifyService? _notify;
         private SettingsForm? _settingsForm;
+        private bool _showingError;
+        private bool _quitting;
+        private bool _checkingUpdate;
 
         public MainForm()
         {
@@ -36,7 +40,8 @@ namespace WebTopNative
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(1100, 720);
             Size = new Size(1440, 900);
-            BackColor = Color.FromArgb(10, 61, 77);
+            BackColor = SystemColors.Control;
+            Font = new Font("Segoe UI", 9f);
             KeyPreview = true;
 
             try
@@ -48,107 +53,155 @@ namespace WebTopNative
                 // Keep the default icon if extraction fails.
             }
 
-            _menu = new MenuStrip();
-            var settingsItem = new ToolStripMenuItem("Settings");
-            settingsItem.DropDownItems.Add("Theme and wallpaper...", null, (_, __) => OpenSettings());
-            settingsItem.DropDownItems.Add("Zoom in", null, (_, __) => ChangeZoom(10));
-            settingsItem.DropDownItems.Add("Zoom out", null, (_, __) => ChangeZoom(-10));
-            settingsItem.DropDownItems.Add("Reset zoom", null, (_, __) => SetZoom(100));
-            _menu.Items.Add(settingsItem);
+            _menu = BuildMenu();
+            _toolbar = BuildToolbar();
             MainMenuStrip = _menu;
 
             _webView = new WebView2
             {
                 Dock = DockStyle.Fill,
-                DefaultBackgroundColor = Color.FromArgb(10, 61, 77)
+                DefaultBackgroundColor = Color.White
             };
 
-            _errorPanel = BuildErrorPanel(out _errorTitle, out _errorBody, out _retryButton);
+            _errorPanel = BuildErrorPanel();
+            _pollTimer = new Timer { Interval = 180000 };
+            _pollTimer.Tick += async (_, __) => await PollCountsAsync();
 
             Controls.Add(_webView);
             Controls.Add(_errorPanel);
+            Controls.Add(_toolbar);
             Controls.Add(_menu);
 
             RestoreWindowState();
             HandleCreated += (_, __) => NativeChrome.Apply(this);
-            Load += async (_, __) => await InitializeBrowserAsync();
-            FormClosing += (_, __) =>
+            Load += async (_, __) => await StartAsync();
+            FormClosing += OnFormClosing;
+            Resize += (_, __) =>
             {
-                SaveWindowState();
-                _settings.Save(_settingsFile);
+                if (WindowState == FormWindowState.Minimized && _settings.KeepRunningInTray)
+                {
+                    Hide();
+                }
             };
         }
 
-        private Panel BuildErrorPanel(out Label title, out Label body, out Button retry)
+        private MenuStrip BuildMenu()
+        {
+            var menu = new MenuStrip();
+            var file = new ToolStripMenuItem("&File");
+            file.DropDownItems.Add("&Settings", null, (_, __) => OpenSettings());
+            file.DropDownItems.Add(new ToolStripSeparator());
+            file.DropDownItems.Add("E&xit", null, (_, __) => QuitApp());
+
+            var view = new ToolStripMenuItem("&View");
+            view.DropDownItems.Add("&Reload", null, (_, __) => ReloadPage());
+            view.DropDownItems.Add("Zoom &in", null, (_, __) => ChangeZoom(10));
+            view.DropDownItems.Add("Zoom &out", null, (_, __) => ChangeZoom(-10));
+            view.DropDownItems.Add("&Reset zoom", null, (_, __) => SetZoom(100));
+
+            var help = new ToolStripMenuItem("&Help");
+            help.DropDownItems.Add("&Check for updates", null, async (_, __) => await CheckForUpdatesAsync(true));
+            help.DropDownItems.Add("&About", null, (_, __) => OpenSettings());
+
+            menu.Items.Add(file);
+            menu.Items.Add(view);
+            menu.Items.Add(help);
+            return menu;
+        }
+
+        private ToolStrip BuildToolbar()
+        {
+            var bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, RenderMode = ToolStripRenderMode.System };
+            bar.Items.Add(new ToolStripButton("Back", null, (_, __) =>
+            {
+                if (_webView.CoreWebView2?.CanGoBack == true) _webView.CoreWebView2.GoBack();
+            }));
+            bar.Items.Add(new ToolStripButton("Forward", null, (_, __) =>
+            {
+                if (_webView.CoreWebView2?.CanGoForward == true) _webView.CoreWebView2.GoForward();
+            }));
+            bar.Items.Add(new ToolStripButton("Reload", null, (_, __) => ReloadPage()));
+            bar.Items.Add(new ToolStripSeparator());
+            bar.Items.Add(new ToolStripButton("Settings", null, (_, __) => OpenSettings()));
+            return bar;
+        }
+
+        private Panel BuildErrorPanel()
         {
             var panel = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = Color.FromArgb(240, 253, 255),
+                BackColor = SystemColors.Window,
                 Visible = false
             };
-
-            title = new Label
+            var title = new Label
             {
                 AutoSize = false,
                 TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 18f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(12, 74, 90),
+                Font = new Font("Segoe UI", 16f, FontStyle.Bold),
                 Text = "No internet connection",
                 Dock = DockStyle.Top,
-                Height = 48
+                Height = 40
             };
-
-            body = new Label
+            var body = new Label
             {
                 AutoSize = false,
                 TextAlign = ContentAlignment.TopCenter,
-                Font = new Font("Segoe UI", 11f),
-                ForeColor = Color.FromArgb(21, 94, 117),
                 Text = "WebTop Native could not reach the school site.\nCheck your connection, then try again.",
                 Dock = DockStyle.Top,
-                Height = 64
+                Height = 48
             };
-
-            retry = new Button
+            var retry = new Button
             {
                 Text = "Retry",
-                Width = 120,
-                Height = 36,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(14, 116, 144),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Width = 100,
+                Height = 28
             };
-            retry.FlatAppearance.BorderSize = 0;
             retry.Click += (_, __) => RetryLoad();
-
-            var errorLayout = new TableLayoutPanel
+            var host = new Panel { Dock = DockStyle.Top, Height = 44 };
+            host.Resize += (_, __) =>
             {
-                Dock = DockStyle.Fill,
-                ColumnCount = 1,
-                RowCount = 4
+                retry.Left = Math.Max(0, (host.Width - retry.Width) / 2);
+                retry.Top = 6;
             };
-            errorLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 40f));
-            errorLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            errorLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            errorLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 60f));
-            errorLayout.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 0);
-            errorLayout.Controls.Add(title, 0, 1);
-            errorLayout.Controls.Add(body, 0, 2);
+            host.Controls.Add(retry);
 
-            var retryButton = retry;
-            var buttonHost = new Panel { Dock = DockStyle.Top, Height = 56 };
-            buttonHost.Resize += (_, __) =>
-            {
-                retryButton.Left = Math.Max(0, (buttonHost.Width - retryButton.Width) / 2);
-                retryButton.Top = 8;
-            };
-            buttonHost.Controls.Add(retry);
-            errorLayout.Controls.Add(buttonHost, 0, 3);
-            panel.Controls.Add(errorLayout);
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 40f));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 60f));
+            layout.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 0);
+            layout.Controls.Add(title, 0, 1);
+            layout.Controls.Add(body, 0, 2);
+            layout.Controls.Add(host, 0, 3);
+            panel.Controls.Add(layout);
             return panel;
+        }
+
+        private async System.Threading.Tasks.Task StartAsync()
+        {
+            _notify = new NotifyService(_settings, Icon);
+            _notify.OpenRequested += (_, __) => RestoreFromTray();
+            _notify.CheckNowRequested += async (_, __) => await PollCountsAsync(true);
+            _notify.SettingsRequested += (_, __) =>
+            {
+                RestoreFromTray();
+                OpenSettings();
+            };
+            _notify.QuitRequested += (_, __) => QuitApp();
+            _notify.NotificationActivated += (_, __) =>
+            {
+                RestoreFromTray();
+                _webView.CoreWebView2?.Navigate(AppHosts.HomeUrl);
+            };
+
+            await InitializeBrowserAsync();
+            _pollTimer.Start();
+            if (_settings.CheckUpdatesAutomatically)
+            {
+                await CheckForUpdatesAsync(false);
+            }
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -161,19 +214,13 @@ namespace WebTopNative
 
             if (keyData == (Keys.Alt | Keys.Left))
             {
-                if (_webView.CoreWebView2?.CanGoBack == true)
-                {
-                    _webView.CoreWebView2.GoBack();
-                }
+                if (_webView.CoreWebView2?.CanGoBack == true) _webView.CoreWebView2.GoBack();
                 return true;
             }
 
             if (keyData == (Keys.Alt | Keys.Right))
             {
-                if (_webView.CoreWebView2?.CanGoForward == true)
-                {
-                    _webView.CoreWebView2.GoForward();
-                }
+                if (_webView.CoreWebView2?.CanGoForward == true) _webView.CoreWebView2.GoForward();
                 return true;
             }
 
@@ -211,8 +258,8 @@ namespace WebTopNative
             try
             {
                 Directory.CreateDirectory(_dataFolder);
-                var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: _dataFolder);
-                await _webView.EnsureCoreWebView2Async(environment);
+                _environment = await CoreWebView2Environment.CreateAsync(userDataFolder: _dataFolder);
+                await _webView.EnsureCoreWebView2Async(_environment);
             }
             catch (WebView2RuntimeNotFoundException)
             {
@@ -221,13 +268,9 @@ namespace WebTopNative
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    this,
-                    "WebTop Native could not start the browser view.\n\n" + ex.Message,
-                    "WebTop Native",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-                Close();
+                MessageBox.Show(this, "WebTop Native could not start the browser view.\n\n" + ex.Message,
+                    "WebTop Native", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                QuitApp();
                 return;
             }
 
@@ -249,11 +292,16 @@ namespace WebTopNative
                 var title = core.DocumentTitle;
                 Text = string.IsNullOrWhiteSpace(title) ? "WebTop Native" : title;
             };
-
             core.NavigationStarting += OnNavigationStarting;
             core.NewWindowRequested += OnNewWindowRequested;
             core.NavigationCompleted += OnNavigationCompleted;
-            core.DOMContentLoaded += async (_, __) => await ApplyThemeAsync();
+            core.DownloadStarting += (_, e) => { e.Handled = false; };
+            core.WebMessageReceived += OnWebMessageReceived;
+            core.DOMContentLoaded += async (_, __) =>
+            {
+                await ApplyThemeAsync();
+                await PollCountsAsync();
+            };
 
             ApplyZoom();
             NavigateHome();
@@ -267,19 +315,53 @@ namespace WebTopNative
             }
 
             e.Cancel = true;
-            OpenExternal(e.Uri);
+            _ = OpenPopupAsync(e.Uri);
         }
 
-        private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+        private async void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
         {
-            e.Handled = true;
-            if (AppHosts.IsInAppUri(e.Uri))
+            var deferral = e.GetDeferral();
+            try
             {
-                _webView.CoreWebView2.Navigate(e.Uri);
+                if (_environment == null)
+                {
+                    e.Handled = true;
+                    return;
+                }
+
+                var popup = new PopupForm(_environment, _settings, _dataFolder);
+                popup.Show(this);
+                await popup.InitializeAsync();
+                e.NewWindow = popup.Core;
+            }
+            catch
+            {
+                e.Handled = true;
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        }
+
+        private async System.Threading.Tasks.Task OpenPopupAsync(string uri)
+        {
+            if (_environment == null)
+            {
                 return;
             }
 
-            OpenExternal(e.Uri);
+            try
+            {
+                var popup = new PopupForm(_environment, _settings, _dataFolder);
+                popup.Show(this);
+                await popup.InitializeAsync();
+                popup.Core?.Navigate(uri);
+            }
+            catch
+            {
+                // If the popup cannot start, leave the main page alone.
+            }
         }
 
         private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
@@ -288,6 +370,7 @@ namespace WebTopNative
             {
                 HideError();
                 await ApplyThemeAsync();
+                await PollCountsAsync();
                 return;
             }
 
@@ -295,6 +378,88 @@ namespace WebTopNative
             {
                 ShowError();
             }
+        }
+
+        private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            try
+            {
+                HandleCountsJson(e.TryGetWebMessageAsString());
+            }
+            catch
+            {
+                // Ignore malformed page messages.
+            }
+        }
+
+        private async System.Threading.Tasks.Task PollCountsAsync(bool forceNotify = false)
+        {
+            if (_webView.CoreWebView2 == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var raw = await _webView.CoreWebView2.ExecuteScriptAsync(
+                    "window.__webtopNativeReadCounts ? JSON.stringify(window.__webtopNativeReadCounts()) : ''");
+                if (string.IsNullOrWhiteSpace(raw) || raw == "null" || raw == "\"\"")
+                {
+                    return;
+                }
+
+                var json = Regex.Unescape(raw.Trim('"'));
+                HandleCountsJson(json, forceNotify);
+            }
+            catch
+            {
+                // Polling should never crash the window.
+            }
+        }
+
+        private void HandleCountsJson(string json, bool forceNotify = false)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return;
+            }
+
+            var mail = ReadCount(json, "mail");
+            var bell = ReadCount(json, "bell");
+            var mailIncreased = _settings.LastMailCount >= 0 && mail > _settings.LastMailCount;
+            var bellIncreased = _settings.LastBellCount >= 0 && bell > _settings.LastBellCount;
+
+            if (_settings.LastMailCount < 0) _settings.LastMailCount = mail;
+            if (_settings.LastBellCount < 0) _settings.LastBellCount = bell;
+
+            if (_settings.NotificationsEnabled && (mailIncreased || bellIncreased || forceNotify))
+            {
+                if (forceNotify && !mailIncreased && !bellIncreased)
+                {
+                    _notify?.Show("WebTop Native", "Checked for new messages. Mail: " + mail + ", alerts: " + bell + ".");
+                }
+                else if (mailIncreased || bellIncreased)
+                {
+                    var parts = "";
+                    if (mailIncreased) parts += (mail - Math.Max(_settings.LastMailCount, 0)) + " new mail";
+                    if (bellIncreased)
+                    {
+                        if (parts.Length > 0) parts += ", ";
+                        parts += (bell - Math.Max(_settings.LastBellCount, 0)) + " new alerts";
+                    }
+                    _notify?.Show("WebTop Native", parts);
+                }
+            }
+
+            _settings.LastMailCount = mail;
+            _settings.LastBellCount = bell;
+            _settings.Save(_settingsFile);
+        }
+
+        private static int ReadCount(string json, string key)
+        {
+            var match = Regex.Match(json, "\"" + key + "\"\\s*:\\s*(\\d+)");
+            return match.Success ? int.Parse(match.Groups[1].Value) : 0;
         }
 
         private static bool IsNetworkError(CoreWebView2WebErrorStatus status)
@@ -335,13 +500,8 @@ namespace WebTopNative
         private void RetryLoad()
         {
             HideError();
-            if (_webView.CoreWebView2 == null)
-            {
-                return;
-            }
-
-            if (!string.IsNullOrEmpty(_webView.CoreWebView2.Source) &&
-                _webView.CoreWebView2.Source != "about:blank")
+            if (_webView.CoreWebView2 == null) return;
+            if (!string.IsNullOrEmpty(_webView.CoreWebView2.Source) && _webView.CoreWebView2.Source != "about:blank")
             {
                 _webView.CoreWebView2.Reload();
             }
@@ -371,34 +531,20 @@ namespace WebTopNative
             const string url = "https://developer.microsoft.com/microsoft-edge/webview2/";
             var result = MessageBox.Show(
                 this,
-                "Microsoft Edge WebView2 Runtime is required to run WebTop Native.\n\n" +
-                "Download it here:\n" + url + "\n\nOpen the download page now?",
+                "Microsoft Edge WebView2 Runtime is required to run WebTop Native.\n\nDownload it here:\n" + url + "\n\nOpen the download page now?",
                 "WebTop Native",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Information);
-
             if (result == DialogResult.Yes)
             {
-                OpenExternal(url);
-            }
-
-            Close();
-        }
-
-        private static void OpenExternal(string uri)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo
+                try
                 {
-                    FileName = uri,
-                    UseShellExecute = true
-                });
+                    Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+                }
+                catch { }
             }
-            catch
-            {
-                // Ignore failures opening the default browser.
-            }
+
+            QuitApp();
         }
 
         private void OpenSettings()
@@ -409,36 +555,70 @@ namespace WebTopNative
                 return;
             }
 
-            _settingsForm = new SettingsForm(_settings, () =>
-            {
-                _settings.Save(_settingsFile);
-                _ = ApplyThemeAsync();
-            });
+            _settingsForm = new SettingsForm(
+                _settings,
+                () =>
+                {
+                    _settings.Save(_settingsFile);
+                    _ = ApplyThemeAsync();
+                },
+                () => _notify?.PlaySound(),
+                () => _notify?.Show("WebTop Native", "This is a test notification."),
+                async () => await CheckForUpdatesAsync(true));
             _settingsForm.FormClosed += (_, __) => _settingsForm = null;
             _settingsForm.Show(this);
         }
 
         private async System.Threading.Tasks.Task ApplyThemeAsync()
         {
-            if (_webView.CoreWebView2 == null)
-            {
-                return;
-            }
-
+            if (_webView.CoreWebView2 == null) return;
             try
             {
                 await _webView.CoreWebView2.ExecuteScriptAsync(ThemeHost.BuildApplyScript(_settings, _dataFolder));
             }
-            catch
+            catch { }
+        }
+
+        private async System.Threading.Tasks.Task CheckForUpdatesAsync(bool userInitiated)
+        {
+            if (_checkingUpdate) return;
+            _checkingUpdate = true;
+            try
             {
-                // Theme injection should never crash the window.
+                var info = await UpdateService.CheckAsync();
+                if (info == null)
+                {
+                    if (userInitiated)
+                    {
+                        MessageBox.Show(this, "You already have the latest version.", "WebTop Native",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    return;
+                }
+
+                using (var dialog = new UpdateForm(info))
+                {
+                    if (dialog.ShowDialog(this) == DialogResult.OK && dialog.InstallRequested)
+                    {
+                        await UpdateService.DownloadAndApplyAsync(info, this);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                if (userInitiated)
+                {
+                    MessageBox.Show(this, "Could not check for updates.\n\n" + ex.Message, "WebTop Native",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            finally
+            {
+                _checkingUpdate = false;
             }
         }
 
-        private void ChangeZoom(int delta)
-        {
-            SetZoom(_settings.ZoomPercent + delta);
-        }
+        private void ChangeZoom(int delta) => SetZoom(_settings.ZoomPercent + delta);
 
         private void SetZoom(int percent)
         {
@@ -451,13 +631,38 @@ namespace WebTopNative
 
         private void ApplyZoom()
         {
-            try
+            try { _webView.ZoomFactor = _settings.ZoomPercent / 100.0; }
+            catch { }
+        }
+
+        private void RestoreFromTray()
+        {
+            Show();
+            WindowState = FormWindowState.Normal;
+            Activate();
+        }
+
+        private void QuitApp()
+        {
+            _quitting = true;
+            _pollTimer.Stop();
+            _notify?.Dispose();
+            _notify = null;
+            Close();
+        }
+
+        private void OnFormClosing(object? sender, FormClosingEventArgs e)
+        {
+            SaveWindowState();
+            _settings.Save(_settingsFile);
+            if (!_quitting && _settings.KeepRunningInTray && e.CloseReason == CloseReason.UserClosing)
             {
-                _webView.ZoomFactor = _settings.ZoomPercent / 100.0;
+                e.Cancel = true;
+                Hide();
             }
-            catch
+            else
             {
-                // Zoom is optional if the control is not ready.
+                _notify?.Dispose();
             }
         }
 
@@ -465,35 +670,18 @@ namespace WebTopNative
         {
             try
             {
-                if (!File.Exists(_stateFile))
-                {
-                    return;
-                }
-
+                if (!File.Exists(_stateFile)) return;
                 var parts = File.ReadAllText(_stateFile).Split(',');
-                if (parts.Length < 5)
-                {
-                    return;
-                }
-
-                var x = int.Parse(parts[0]);
-                var y = int.Parse(parts[1]);
-                var width = Math.Max(MinimumSize.Width, int.Parse(parts[2]));
-                var height = Math.Max(MinimumSize.Height, int.Parse(parts[3]));
-                var maximized = parts[4].Trim() == "1";
-
-                var bounds = new Rectangle(x, y, width, height);
-                if (!IsOnAnyScreen(bounds))
-                {
-                    return;
-                }
-
+                if (parts.Length < 5) return;
+                var bounds = new Rectangle(
+                    int.Parse(parts[0]),
+                    int.Parse(parts[1]),
+                    Math.Max(MinimumSize.Width, int.Parse(parts[2])),
+                    Math.Max(MinimumSize.Height, int.Parse(parts[3])));
+                if (!IsOnAnyScreen(bounds)) return;
                 StartPosition = FormStartPosition.Manual;
                 Bounds = bounds;
-                if (maximized)
-                {
-                    WindowState = FormWindowState.Maximized;
-                }
+                if (parts[4].Trim() == "1") WindowState = FormWindowState.Maximized;
             }
             catch
             {
@@ -509,26 +697,17 @@ namespace WebTopNative
                 Directory.CreateDirectory(_dataFolder);
                 var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
                 var maximized = WindowState == FormWindowState.Maximized ? "1" : "0";
-                File.WriteAllText(
-                    _stateFile,
-                    $"{bounds.X},{bounds.Y},{bounds.Width},{bounds.Height},{maximized}");
+                File.WriteAllText(_stateFile, $"{bounds.X},{bounds.Y},{bounds.Width},{bounds.Height},{maximized}");
             }
-            catch
-            {
-                // Window placement is optional.
-            }
+            catch { }
         }
 
         private static bool IsOnAnyScreen(Rectangle bounds)
         {
             foreach (var screen in Screen.AllScreens)
             {
-                if (screen.WorkingArea.IntersectsWith(bounds))
-                {
-                    return true;
-                }
+                if (screen.WorkingArea.IntersectsWith(bounds)) return true;
             }
-
             return false;
         }
     }

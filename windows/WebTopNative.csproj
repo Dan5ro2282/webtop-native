@@ -14,12 +14,26 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
+    <FileVersion>1.2.0.0</FileVersion>
+    <AssemblyVersion>1.2.0.0</AssemblyVersion>
     <Company>Daniel Krasnov</Company>
     <Product>WebTop Native</Product>
     <Description>Desktop client for WebTop SmartSchool</Description>
     <Copyright>Copyright (c) 2026 Daniel Krasnov</Copyright>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Updater\**" />
+    <None Remove="Updater\**" />
+    <EmbeddedResource Remove="Updater\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
@@ -30,6 +44,7 @@
 
   <ItemGroup>
     <None Include="..\shared\layout.js" Link="shared\layout.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\shared\notify.js" Link="shared\notify.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\theme.js" Link="shared\theme.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\theme.css" Link="shared\theme.css" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\wallpapers\*.jpg" Link="shared\wallpapers\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
