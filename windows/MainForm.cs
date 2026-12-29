@@ -39,6 +39,7 @@ namespace WebTopNative
             _stateFile = Path.Combine(_dataFolder, "window-state.txt");
             _settingsFile = Path.Combine(_dataFolder, "settings.txt");
             _settings = AppSettings.Load(_settingsFile);
+            DebugLog.Init(_dataFolder);
 
             Text = "WebTop Native";
             StartPosition = FormStartPosition.CenterScreen;
@@ -404,34 +405,34 @@ namespace WebTopNative
         {
             try
             {
-                var json = e.TryGetWebMessageAsString();
-                if (json.IndexOf("\"type\"", StringComparison.Ordinal) >= 0)
+                string? asString = null;
+                try { asString = e.TryGetWebMessageAsString(); }
+                catch (ArgumentException) { asString = null; }
+
+                var json = MessageProtocol.Unwrap(asString, e.WebMessageAsJson);
+                var message = MessageProtocol.Parse(json);
+                if (message == null)
                 {
-                    HandlePanelMessage(json);
+                    HandleCountsJson(json);
                     return;
                 }
 
-                if (json.IndexOf("\"fps\"", StringComparison.Ordinal) >= 0)
+                DebugLog.Write("msg " + message.Type);
+                if (message.Type == "fps")
                 {
-                    var match = Regex.Match(json, "\"fps\"\\s*:\\s*(\\d+)");
-                    var worst = Regex.Match(json, "\"worstMs\"\\s*:\\s*([0-9.]+)");
-                    var low = Regex.Match(json, "\"low1Ms\"\\s*:\\s*([0-9.]+)");
-                    if (match.Success)
-                    {
-                        _lastFps = int.Parse(match.Groups[1].Value);
-                        _fpsDetail = "FPS " + _lastFps;
-                        if (worst.Success) _fpsDetail += "  worst " + worst.Groups[1].Value + " ms";
-                        if (low.Success) _fpsDetail += "  1% " + low.Groups[1].Value + " ms";
-                        _ = PushHostStateAsync();
-                    }
+                    _lastFps = message.Fps;
+                    _fpsDetail = "FPS " + _lastFps;
+                    if (!string.IsNullOrEmpty(message.WorstMs)) _fpsDetail += "  worst " + message.WorstMs + " ms";
+                    if (!string.IsNullOrEmpty(message.Low1Ms)) _fpsDetail += "  1% " + message.Low1Ms + " ms";
+                    _ = PushHostStateAsync();
                     return;
                 }
 
-                HandleCountsJson(json);
+                HandlePanelMessage(message);
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore malformed page messages.
+                DebugLog.Write("msg error " + ex.GetType().Name);
             }
         }
 
@@ -861,30 +862,30 @@ namespace WebTopNative
             catch { }
         }
 
-        private void HandlePanelMessage(string json)
+        private void HandlePanelMessage(PageMessage message)
         {
-            if (json.IndexOf("panelReady", StringComparison.Ordinal) >= 0)
+            if (message.Type == "panelReady")
             {
+                _ = ApplyThemeAsync();
+                _ = SyncFpsProbeAsync();
                 _ = PushHostStateAsync();
                 return;
             }
 
-            if (json.IndexOf("\"settings\"", StringComparison.Ordinal) >= 0)
+            if (message.Type == "settings")
             {
-                _settings.ThemeEnabled = json.IndexOf("\"themeEnabled\":true", StringComparison.Ordinal) >= 0;
-                _settings.BlurEnabled = json.IndexOf("\"blurEnabled\":true", StringComparison.Ordinal) >= 0;
-                _settings.ShowFps = json.IndexOf("\"showFps\":true", StringComparison.Ordinal) >= 0;
-                _settings.ShowPing = json.IndexOf("\"showPing\":true", StringComparison.Ordinal) >= 0;
-                _settings.NotificationsEnabled = json.IndexOf("\"notificationsEnabled\":true", StringComparison.Ordinal) >= 0;
-                _settings.KeepRunningInTray = json.IndexOf("\"keepRunningInTray\":true", StringComparison.Ordinal) >= 0;
-                _settings.CheckUpdatesAutomatically = json.IndexOf("\"checkUpdatesAutomatically\":true", StringComparison.Ordinal) >= 0;
-                var opacity = Regex.Match(json, "\"opacity\"\\s*:\\s*(\\d+)");
-                if (opacity.Success) _settings.Opacity = int.Parse(opacity.Groups[1].Value);
-                var wallpaper = Regex.Match(json, "\"wallpaper\"\\s*:\\s*\"([^\"]+)\"");
-                if (wallpaper.Success) _settings.Wallpaper = wallpaper.Groups[1].Value;
-                var sound = Regex.Match(json, "\"sound\"\\s*:\\s*\"([^\"]+)\"");
-                if (sound.Success) _settings.Sound = sound.Groups[1].Value;
+                _settings.ThemeEnabled = message.ThemeEnabled;
+                _settings.BlurEnabled = message.BlurEnabled;
+                _settings.ShowFps = message.ShowFps;
+                _settings.ShowPing = message.ShowPing;
+                _settings.NotificationsEnabled = message.NotificationsEnabled;
+                _settings.KeepRunningInTray = message.KeepRunningInTray;
+                _settings.CheckUpdatesAutomatically = message.CheckUpdatesAutomatically;
+                _settings.Opacity = message.Opacity;
+                if (!string.IsNullOrEmpty(message.Wallpaper)) _settings.Wallpaper = message.Wallpaper;
+                if (!string.IsNullOrEmpty(message.Sound)) _settings.Sound = message.Sound;
                 _settings.Save(_settingsFile);
+                DebugLog.Write("settings glass=" + (_settings.ThemeEnabled ? "1" : "0") + " fps=" + (_settings.ShowFps ? "1" : "0") + " ping=" + (_settings.ShowPing ? "1" : "0"));
                 _ = ApplyThemeAsync();
                 _ = SyncFpsProbeAsync();
                 UpdatePingTimer();
@@ -892,21 +893,23 @@ namespace WebTopNative
                 return;
             }
 
-            if (json.IndexOf("chooseImage", StringComparison.Ordinal) >= 0)
+            if (message.Type == "chooseImage")
             {
                 var path = ThemeHost.PickImage(this);
                 if (path != null)
                 {
                     _settings.CustomWallpaper = path;
                     _settings.Wallpaper = "custom";
+                    _settings.ThemeEnabled = true;
                     _settings.Save(_settingsFile);
                     _ = ApplyThemeAsync();
                     _ = PushHostStateAsync();
                 }
+                DebugLog.Write(path == null ? "chooseImage cancelled" : "chooseImage picked");
                 return;
             }
 
-            if (json.IndexOf("chooseSound", StringComparison.Ordinal) >= 0)
+            if (message.Type == "chooseSound")
             {
                 using (var dialog = new OpenFileDialog())
                 {
@@ -916,45 +919,70 @@ namespace WebTopNative
                         _settings.CustomSound = dialog.FileName;
                         _settings.Sound = "custom";
                         _settings.Save(_settingsFile);
+                        _ = PushHostStateAsync();
+                        DebugLog.Write("chooseSound picked");
+                    }
+                    else
+                    {
+                        DebugLog.Write("chooseSound cancelled");
                     }
                 }
                 return;
             }
 
-            if (json.IndexOf("previewSound", StringComparison.Ordinal) >= 0)
+            if (message.Type == "previewSound")
             {
                 _notify?.PlaySound();
+                DebugLog.Write("previewSound");
                 return;
             }
 
-            if (json.IndexOf("testNotify", StringComparison.Ordinal) >= 0)
+            if (message.Type == "testNotify")
             {
                 _notify?.Show("WebTop Native", "This is a test notification.");
+                DebugLog.Write("testNotify");
                 return;
             }
 
-            if (json.IndexOf("checkUpdates", StringComparison.Ordinal) >= 0)
+            if (message.Type == "checkUpdates")
             {
+                DebugLog.Write("checkUpdates");
                 _ = CheckForUpdatesAsync(true);
                 return;
             }
 
-            if (json.IndexOf("saveStructure", StringComparison.Ordinal) >= 0)
+            if (message.Type == "saveStructure")
             {
+                DebugLog.Write("saveStructure");
                 _ = SavePageStructureAsync();
                 return;
             }
 
-            if (json.IndexOf("zoomAuto", StringComparison.Ordinal) >= 0)
+            if (message.Type == "copyLog")
             {
-                ResetZoom();
+                try
+                {
+                    Clipboard.SetText(DebugLog.ReadAll());
+                    DebugLog.Write("copyLog");
+                }
+                catch (Exception ex)
+                {
+                    DebugLog.Write("copyLog failed " + ex.GetType().Name);
+                }
                 return;
             }
 
-            if (json.IndexOf("\"zoom\"", StringComparison.Ordinal) >= 0)
+            if (message.Type == "zoomAuto")
             {
-                var delta = Regex.Match(json, "\"delta\"\\s*:\\s*(-?\\d+)");
-                if (delta.Success) ChangeZoom(int.Parse(delta.Groups[1].Value));
+                ResetZoom();
+                _ = PushHostStateAsync();
+                return;
+            }
+
+            if (message.Type == "zoom")
+            {
+                ChangeZoom(message.ZoomDelta);
+                _ = PushHostStateAsync();
             }
         }
 

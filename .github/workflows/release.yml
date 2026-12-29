@@ -10,7 +10,30 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Protocol unit tests
+        run: dotnet test tests/MessageProtocol.Tests/MessageProtocol.Tests.csproj -c Release
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Panel CSP test
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python tests/panel_csp.py
+
   windows:
+    needs: [test]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +87,7 @@ jobs:
           path: WebTopNative-Windows-x64.zip
 
   linux:
+    needs: [test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -103,7 +127,7 @@ jobs:
             WebTopNative-Linux.tar.gz
           fail_on_unmatched_files: true
           body: |
-            What's new in 1.5: the FPS counter now shows real frame rate, Glass is lighter so drawers animate more smoothly, and settings open from a small button on the page.
+            What's new in 1.5.1: settings on the page work again. The corner button is now the app logo. About can copy a debug log if something still fails.
 
             Windows: unzip and run WebTopNative.exe. Windows 10 and 11 already include WebView2 for most installs.
             Linux: install the GTK/WebKit packages listed in the README, then run ./install.sh.

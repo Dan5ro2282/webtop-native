@@ -20,14 +20,51 @@
     ].join("");
   }
 
-  function ensureStyle() {
+  var glassSheet = null;
+
+  function applyCss(css) {
+    // A <style> tag is blocked by style-src 'self'. Constructable sheets are not.
+    if (window.CSSStyleSheet) {
+      try {
+        if (!glassSheet) {
+          glassSheet = new CSSStyleSheet();
+          var current = document.adoptedStyleSheets || [];
+          var next = [];
+          for (var i = 0; i < current.length; i++) next.push(current[i]);
+          next.push(glassSheet);
+          document.adoptedStyleSheets = next;
+        }
+        glassSheet.replaceSync(css);
+        return;
+      } catch (e) {
+        glassSheet = null;
+      }
+    }
     var style = document.getElementById(STYLE_ID);
     if (!style) {
       style = document.createElement("style");
       style.id = STYLE_ID;
+      var nonceNode = document.querySelector("script[nonce], style[nonce]");
+      if (nonceNode && nonceNode.nonce) style.nonce = nonceNode.nonce;
       (document.head || document.documentElement).appendChild(style);
     }
-    return style;
+    style.textContent = css;
+  }
+
+  function removeCss() {
+    if (glassSheet) {
+      try {
+        var current = document.adoptedStyleSheets || [];
+        var next = [];
+        for (var i = 0; i < current.length; i++) {
+          if (current[i] !== glassSheet) next.push(current[i]);
+        }
+        document.adoptedStyleSheets = next;
+      } catch (e) {}
+      glassSheet = null;
+    }
+    var style = document.getElementById(STYLE_ID);
+    if (style && style.parentNode) style.parentNode.removeChild(style);
   }
 
   function parseColor(value) {
@@ -118,7 +155,7 @@
       }
       var css = baseCss();
       Object.keys(rules).forEach(function (key) { css += rules[key]; });
-      ensureStyle().textContent = css;
+      applyCss(css);
       scanning = false;
       if (pending && animating === 0) scheduleScan();
     }
@@ -196,8 +233,7 @@
     pending = false;
     document.documentElement.classList.remove("wt-glass");
     document.documentElement.style.removeProperty("--wt-wallpaper");
-    var style = document.getElementById(STYLE_ID);
-    if (style && style.parentNode) style.parentNode.removeChild(style);
+    removeCss();
   }
 
   window.__webtopNativeApplyTheme = function (next) {
@@ -212,7 +248,7 @@
         clearGlass();
         return;
       }
-      ensureStyle().textContent = baseCss();
+      applyCss(baseCss());
       document.documentElement.classList.add("wt-glass");
       if (settings.wallpaperDataUrl) {
         document.documentElement.style.setProperty("--wt-wallpaper", "url('" + settings.wallpaperDataUrl + "')");

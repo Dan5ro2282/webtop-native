@@ -48,7 +48,8 @@
         low1Ms: Math.round(low * 10) / 10
       });
       if (window.chrome && window.chrome.webview && window.chrome.webview.postMessage) {
-        window.chrome.webview.postMessage(payload);
+        try { window.chrome.webview.postMessage(JSON.parse(payload)); }
+        catch (e3) { window.chrome.webview.postMessage(payload); }
       } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.webtop) {
         window.webkit.messageHandlers.webtop.postMessage(payload);
       }

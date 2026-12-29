@@ -315,6 +315,11 @@ class WebTopWindow(Gtk.Window):
 
     def _install_user_content(self) -> None:
         manager = self.webview.get_user_content_manager()
+        try:
+            manager.register_script_message_handler("webtop")
+            manager.connect("script-message-received::webtop", self._on_page_message)
+        except Exception:
+            pass
         source = read_shared("glass.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js") + "\n" + read_shared("panel.js")
         if source.strip():
             script = WebKit2.UserScript.new(
@@ -334,6 +339,101 @@ class WebTopWindow(Gtk.Window):
                 self.webview.evaluate_javascript(script, -1, None, None, None, None, None)
             except Exception:
                 pass
+
+    def _on_page_message(self, _manager, js_result) -> None:
+        try:
+            raw = js_result.get_js_value().to_string()
+            message = json.loads(raw)
+        except Exception:
+            return
+        if not isinstance(message, dict):
+            return
+        kind = message.get("type")
+        if kind == "panelReady":
+            self.apply_theme()
+            self._push_panel_state()
+            return
+        if kind == "settings":
+            self.settings["themeEnabled"] = bool(message.get("themeEnabled"))
+            self.settings["blurEnabled"] = bool(message.get("blurEnabled"))
+            self.settings["opacity"] = max(30, min(90, int(message.get("opacity") or 55)))
+            wallpaper = message.get("wallpaper") or self.settings.get("wallpaper")
+            if wallpaper:
+                self.settings["wallpaper"] = wallpaper
+            self.settings["showFps"] = bool(message.get("showFps"))
+            self.settings["showPing"] = bool(message.get("showPing"))
+            save_settings(self.settings)
+            self.apply_theme()
+            flag = "true" if self.settings.get("showFps") else "false"
+            self._run_js("window.__webtopNativeSetFps && window.__webtopNativeSetFps(" + flag + ");")
+            self._push_panel_state()
+            return
+        if kind == "chooseImage":
+            dialog = Gtk.FileChooserDialog(title="Choose image", parent=self, action=Gtk.FileChooserAction.OPEN)
+            dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+            if dialog.run() == Gtk.ResponseType.OK:
+                self.settings["customWallpaper"] = dialog.get_filename() or ""
+                self.settings["wallpaper"] = "custom"
+                self.settings["themeEnabled"] = True
+                save_settings(self.settings)
+                self.apply_theme()
+                self._push_panel_state()
+            dialog.destroy()
+            return
+        if kind == "zoom":
+            self.change_zoom(int(message.get("delta") or 0))
+            return
+        if kind == "zoomAuto":
+            self.settings["manualZoom"] = False
+            save_settings(self.settings)
+            self._apply_zoom()
+            return
+        if kind == "checkUpdates":
+            self._check_updates_once()
+            return
+        if kind == "saveStructure":
+            self._save_structure()
+            return
+        if kind == "copyLog":
+            return
+
+    def _save_structure(self) -> None:
+        def done(_webview, result, _data) -> None:
+            try:
+                raw = result.get_js_value().to_string()
+            except Exception:
+                raw = "[]"
+            try:
+                os.makedirs(DATA_DIR, exist_ok=True)
+                path = os.path.join(DATA_DIR, "page-structure.json")
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(raw)
+            except OSError:
+                pass
+
+        try:
+            self.webview.run_javascript(
+                "window.__webtopNativeDumpStructure ? JSON.stringify(window.__webtopNativeDumpStructure()) : '[]'",
+                None,
+                done,
+                None,
+            )
+        except Exception:
+            pass
+
+    def _push_panel_state(self) -> None:
+        payload = {
+            "themeEnabled": bool(self.settings.get("themeEnabled", False)),
+            "wallpaper": self.settings.get("wallpaper") or "lagoon",
+            "opacity": int(self.settings.get("opacity", 55)),
+            "blurEnabled": bool(self.settings.get("blurEnabled", False)),
+            "showFps": bool(self.settings.get("showFps", False)),
+            "showPing": bool(self.settings.get("showPing", False)),
+            "version": "1.5.1",
+        }
+        self._run_js(
+            "window.__webtopNativePanelApply && window.__webtopNativePanelApply(%s);" % json.dumps(payload)
+        )
 
     def apply_theme(self) -> None:
         payload = {

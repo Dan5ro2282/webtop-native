@@ -60,7 +60,9 @@ That copies the app to `~/.local/bin` and adds a menu entry. You can also run `.
 
 ## Themes
 
-The app starts in Normal. Click the small S button in the corner of the page to open settings. From there you can switch to Glass, pick a wallpaper, and turn on the FPS or ping counter. Glass keeps the WebTop layout and only changes colors. Blur is optional because it is slower on some laptops.
+The app starts in Normal. Click the logo button in the corner of the page to open settings. From there you can switch to Glass, pick a wallpaper, and turn on the FPS or ping counter. Glass keeps the WebTop layout and only changes colors. Blur is optional because it is slower on some laptops.
+
+On Windows, About in that panel has Copy debug log. The log is stored at `%LOCALAPPDATA%\WebTopNative\log.txt`. It records setting actions only. It does not store names, grades, or page text.
 
 If the page has not loaded, Settings in the tray menu still opens a normal window.
 
@@ -80,11 +82,16 @@ The exe lands in `windows/bin/Release/net48/`.
 
 Linux: install the packages above, then run `python3 linux/webtop-native`.
 
+## What's new in 1.5.1
+
+Settings on the page work again. Changing Glass, wallpaper, FPS, or the other options now updates the app. The corner button shows the app logo instead of the letter S. If something still fails, Copy debug log in About copies a short log you can send.
+
 ## Roadmap
 
 - Offline homework list
 - Hebrew, Russian, and English UI
 - macOS build
+- Android app (planned)
 - Tests
 
 ## Contributing

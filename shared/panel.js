@@ -1,9 +1,13 @@
 (function () {
+  if (window !== window.top) {
+    return;
+  }
   if (window.__webtopNativePanelInstalled) {
     return;
   }
   window.__webtopNativePanelInstalled = true;
 
+  var nativeAdd = EventTarget.prototype.addEventListener;
   var host = null;
   var shadow = null;
   var state = {
@@ -23,11 +27,19 @@
     pingText: ""
   };
 
+  function on(node, type, fn) {
+    nativeAdd.call(node, type, fn, false);
+  }
+
   function post(message) {
     var payload = JSON.stringify(message);
     try {
       if (window.chrome && window.chrome.webview && window.chrome.webview.postMessage) {
-        window.chrome.webview.postMessage(payload);
+        try {
+          window.chrome.webview.postMessage(message);
+        } catch (e1) {
+          window.chrome.webview.postMessage(payload);
+        }
         return;
       }
     } catch (e) {}
@@ -50,31 +62,88 @@
     return node;
   }
 
+  function logoSvg() {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 512 512");
+    svg.setAttribute("width", "40");
+    svg.setAttribute("height", "40");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = [
+      '<defs>',
+      '<linearGradient id="wtBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0A3D4D"/><stop offset="0.55" stop-color="#0E7490"/><stop offset="1" stop-color="#155E75"/></linearGradient>',
+      '<linearGradient id="wtA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#A5F3FC"/><stop offset="1" stop-color="#22D3EE"/></linearGradient>',
+      '<linearGradient id="wtB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67E8F9"/><stop offset="1" stop-color="#06B6D4"/></linearGradient>',
+      '<linearGradient id="wtC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22D3EE"/><stop offset="1" stop-color="#0E7490"/></linearGradient>',
+      '<linearGradient id="wtD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0891B2"/><stop offset="1" stop-color="#155E75"/></linearGradient>',
+      '<linearGradient id="wtCap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8FAFC"/><stop offset="1" stop-color="#D6EEF4"/></linearGradient>',
+      '</defs>',
+      '<rect width="512" height="512" rx="112" fill="url(#wtBg)"/>',
+      '<rect x="86" y="168" width="340" height="248" rx="28" fill="#F0FDFF"/>',
+      '<path d="M86 196c0-15.5 12.5-28 28-28h284c15.5 0 28 12.5 28 28v28H86v-28z" fill="#0C4A5A"/>',
+      '<circle cx="118" cy="182" r="7" fill="#67E8F9"/>',
+      '<circle cx="142" cy="182" r="7" fill="#22D3EE"/>',
+      '<circle cx="166" cy="182" r="7" fill="#0891B2"/>',
+      '<rect x="110" y="216" width="138" height="84" rx="14" fill="url(#wtA)"/>',
+      '<rect x="264" y="216" width="138" height="84" rx="14" fill="url(#wtB)"/>',
+      '<rect x="110" y="314" width="138" height="78" rx="14" fill="url(#wtC)"/>',
+      '<rect x="264" y="314" width="138" height="78" rx="14" fill="url(#wtD)"/>',
+      '<g transform="translate(256 118)">',
+      '<path d="M-86 8 L0 -28 L86 8 L0 44 Z" fill="url(#wtCap)" stroke="#E2F4F8" stroke-width="3"/>',
+      '<path d="M-34 20 v22 c0 16 15 28 34 28 s34-12 34-28 V20" fill="#E8F6FA" stroke="#C5E4EC" stroke-width="3"/>',
+      '<circle cx="0" cy="8" r="7" fill="#F5C542"/>',
+      '<path d="M0 8 C28 18 46 42 52 78" fill="none" stroke="#F5C542" stroke-width="6" stroke-linecap="round"/>',
+      '<path d="M46 78 h14 l-4 22 h-8 z" fill="#E8B423"/>',
+      '</g>'
+    ].join("");
+    return svg;
+  }
+
+  var PANEL_CSS = [
+    ":host{all:initial;position:fixed;left:0;bottom:0;z-index:2147483646;pointer-events:none}",
+    ".btn{pointer-events:auto;position:fixed;left:16px;bottom:16px;width:40px;height:40px;padding:0;border:0;border-radius:20px;background:transparent;cursor:pointer;box-shadow:0 2px 8px rgba(4,47,58,.28);transition:transform .15s ease}",
+    ".btn:hover{transform:scale(1.08)}",
+    ".btn svg{display:block;width:40px;height:40px;border-radius:20px}",
+    ".panel{pointer-events:auto;position:fixed;left:16px;bottom:66px;width:280px;max-height:70vh;overflow:auto;background:#f8fbfc;color:#16343c;border:1px solid #c5d0d6;border-radius:10px;padding:12px;font:13px/1.35 Segoe UI,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.14);display:none}",
+    ".panel.open{display:block}",
+    "h2{margin:0 0 8px;font-size:14px}",
+    "label{display:flex;align-items:center;gap:8px;margin:6px 0}",
+    "select,button{font:13px Segoe UI,sans-serif}",
+    "select{flex:1}",
+    ".row{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}",
+    "button.act{border:1px solid #c5d0d6;background:#fff;border-radius:6px;padding:4px 8px;cursor:pointer}",
+    ".badge{pointer-events:none;position:fixed;right:12px;bottom:12px;background:rgba(16,32,40,.82);color:#fff;border-radius:6px;padding:4px 8px;font:12px Segoe UI,sans-serif;display:none}",
+    ".badge.show{display:block}",
+    ".muted{color:#4d6a74;font-size:12px;margin-top:8px}"
+  ].join("");
+
+  function applyPanelCss(root) {
+    if (window.CSSStyleSheet) {
+      try {
+        var sheet = new CSSStyleSheet();
+        sheet.replaceSync(PANEL_CSS);
+        root.adoptedStyleSheets = [sheet];
+        return;
+      } catch (e) {}
+    }
+    var style = document.createElement("style");
+    var nonceNode = document.querySelector("script[nonce], style[nonce]");
+    if (nonceNode && nonceNode.nonce) style.nonce = nonceNode.nonce;
+    style.textContent = PANEL_CSS;
+    root.appendChild(style);
+  }
+
   function ensure() {
-    if (host) return;
+    if (host) return true;
+    var root = document.documentElement;
+    if (!root) return false;
     host = document.createElement("div");
     host.id = "wt-native-host";
     host.setAttribute("dir", "ltr");
-    host.style.cssText = "all:initial;position:fixed;left:0;bottom:0;z-index:2147483646;pointer-events:none;";
-    shadow = host.attachShadow({ mode: "closed" });
-    var style = document.createElement("style");
-    style.textContent = [
-      ":host{all:initial}",
-      ".btn{pointer-events:auto;position:fixed;left:16px;bottom:16px;width:40px;height:40px;border:1px solid #c5d0d6;border-radius:20px;background:#f7fbfc;color:#16343c;font:600 16px/40px Segoe UI,sans-serif;text-align:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.12)}",
-      ".panel{pointer-events:auto;position:fixed;left:16px;bottom:66px;width:280px;max-height:70vh;overflow:auto;background:#f8fbfc;color:#16343c;border:1px solid #c5d0d6;border-radius:10px;padding:12px;font:13px/1.35 Segoe UI,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.14);display:none}",
-      ".panel.open{display:block}",
-      "h2{margin:0 0 8px;font-size:14px}",
-      "label{display:flex;align-items:center;gap:8px;margin:6px 0}",
-      "select,button{font:13px Segoe UI,sans-serif}",
-      "select{flex:1}",
-      ".row{display:flex;gap:6px;margin:6px 0}",
-      "button{border:1px solid #c5d0d6;background:#fff;border-radius:6px;padding:4px 8px;cursor:pointer}",
-      ".badge{pointer-events:none;position:fixed;right:12px;bottom:12px;background:rgba(16,32,40,.82);color:#fff;border-radius:6px;padding:4px 8px;font:12px Segoe UI,sans-serif;display:none}",
-      ".muted{color:#4d6a74;font-size:12px;margin-top:8px}"
-    ].join("");
-    shadow.appendChild(style);
+    shadow = host.attachShadow({ mode: "open" });
+    applyPanelCss(shadow);
 
-    var button = el("button", { className: "btn", type: "button", title: "Settings" }, "S");
+    var button = el("button", { className: "btn", type: "button", title: "Settings", "aria-label": "Settings" });
+    button.appendChild(logoSvg());
     var panel = el("div", { className: "panel" });
     var badge = el("div", { className: "badge" });
     panel.appendChild(el("h2", null, "WebTop Native"));
@@ -86,6 +155,10 @@
       wrap.appendChild(document.createTextNode(label));
       panel.appendChild(wrap);
       return input;
+    }
+
+    function act(text) {
+      return el("button", { className: "act", type: "button" }, text);
     }
 
     var design = el("select", { id: "design" });
@@ -104,7 +177,8 @@
     wallRow.appendChild(document.createTextNode("Wallpaper"));
     wallRow.appendChild(wallpaper);
     panel.appendChild(wallRow);
-    var chooseImage = el("button", { type: "button" }, "Choose image...");
+    var chooseImage = act("Choose image...");
+    chooseImage.id = "chooseImage";
     panel.appendChild(chooseImage);
 
     var opacity = el("input", { type: "range", min: "30", max: "90", id: "opacity" });
@@ -130,37 +204,49 @@
     panel.appendChild(soundRow);
 
     var soundButtons = el("div", { className: "row" });
-    var preview = el("button", { type: "button" }, "Preview");
-    var test = el("button", { type: "button" }, "Test notification");
-    var chooseSound = el("button", { type: "button" }, "Choose .wav");
+    var preview = act("Preview");
+    preview.id = "previewSound";
+    var test = act("Test notification");
+    test.id = "testNotify";
+    var chooseSound = act("Choose .wav");
+    chooseSound.id = "chooseSound";
     soundButtons.appendChild(preview);
     soundButtons.appendChild(test);
     soundButtons.appendChild(chooseSound);
     panel.appendChild(soundButtons);
 
     var zoomRow = el("div", { className: "row" });
-    var zoomOut = el("button", { type: "button" }, "Zoom -");
-    var zoomIn = el("button", { type: "button" }, "Zoom +");
-    var zoomAuto = el("button", { type: "button" }, "Auto zoom");
+    var zoomOut = act("Zoom -");
+    zoomOut.id = "zoomOut";
+    var zoomIn = act("Zoom +");
+    zoomIn.id = "zoomIn";
+    var zoomAuto = act("Auto zoom");
+    zoomAuto.id = "zoomAuto";
     zoomRow.appendChild(zoomOut);
     zoomRow.appendChild(zoomIn);
     zoomRow.appendChild(zoomAuto);
     panel.appendChild(zoomRow);
 
     var updateRow = el("div", { className: "row" });
-    var check = el("button", { type: "button" }, "Check for updates");
-    var save = el("button", { type: "button" }, "Save page structure");
+    var check = act("Check for updates");
+    check.id = "checkUpdates";
+    var save = act("Save page structure");
+    save.id = "saveStructure";
     updateRow.appendChild(check);
     updateRow.appendChild(save);
     panel.appendChild(updateRow);
 
     var about = el("div", { className: "muted" });
+    about.id = "about";
     panel.appendChild(about);
+    var copyLog = act("Copy debug log");
+    copyLog.id = "copyLog";
+    panel.appendChild(copyLog);
 
     shadow.appendChild(button);
     shadow.appendChild(panel);
     shadow.appendChild(badge);
-    (document.documentElement || document.body).appendChild(host);
+    root.appendChild(host);
 
     function sendSettings() {
       post({
@@ -178,21 +264,22 @@
       });
     }
 
-    button.addEventListener("click", function () {
+    on(button, "click", function () {
       panel.classList.toggle("open");
     });
     [design, wallpaper, opacity, blur, fps, ping, notify, tray, auto, sound].forEach(function (node) {
-      node.addEventListener("change", sendSettings);
+      on(node, "change", sendSettings);
     });
-    chooseImage.addEventListener("click", function () { post({ type: "chooseImage" }); });
-    chooseSound.addEventListener("click", function () { post({ type: "chooseSound" }); });
-    preview.addEventListener("click", function () { post({ type: "previewSound" }); });
-    test.addEventListener("click", function () { post({ type: "testNotify" }); });
-    check.addEventListener("click", function () { post({ type: "checkUpdates" }); });
-    save.addEventListener("click", function () { post({ type: "saveStructure" }); });
-    zoomOut.addEventListener("click", function () { post({ type: "zoom", delta: -10 }); });
-    zoomIn.addEventListener("click", function () { post({ type: "zoom", delta: 10 }); });
-    zoomAuto.addEventListener("click", function () { post({ type: "zoomAuto" }); });
+    on(chooseImage, "click", function () { post({ type: "chooseImage" }); });
+    on(chooseSound, "click", function () { post({ type: "chooseSound" }); });
+    on(preview, "click", function () { post({ type: "previewSound" }); });
+    on(test, "click", function () { post({ type: "testNotify" }); });
+    on(check, "click", function () { post({ type: "checkUpdates" }); });
+    on(save, "click", function () { post({ type: "saveStructure" }); });
+    on(copyLog, "click", function () { post({ type: "copyLog" }); });
+    on(zoomOut, "click", function () { post({ type: "zoom", delta: -10 }); });
+    on(zoomIn, "click", function () { post({ type: "zoom", delta: 10 }); });
+    on(zoomAuto, "click", function () { post({ type: "zoomAuto" }); });
 
     window.__webtopNativePanelApply = function (next) {
       state = Object.assign(state, next || {});
@@ -211,21 +298,27 @@
       if (state.showFps && state.fpsText) bits.push(state.fpsText);
       if (state.showPing && state.pingText) bits.push(state.pingText);
       badge.textContent = bits.join("   ");
-      badge.style.display = bits.length ? "block" : "none";
+      if (bits.length) badge.classList.add("show");
+      else badge.classList.remove("show");
     };
 
     window.__webtopNativeOpenPanel = function () {
       panel.classList.add("open");
     };
+    return true;
   }
 
   function start() {
-    ensure();
+    if (!ensure()) {
+      setTimeout(start, 20);
+      return;
+    }
     post({ type: "panelReady" });
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start);
+  if (document.readyState === "loading" || !document.documentElement) {
+    on(document, "DOMContentLoaded", start);
+    if (!document.documentElement) setTimeout(start, 0);
   } else {
     start();
   }
