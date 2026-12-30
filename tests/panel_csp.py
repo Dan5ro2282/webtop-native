@@ -190,7 +190,7 @@ def main() -> int:
         if not any(item.get("showFps") is True and item.get("showPing") is True for item in settings):
             failures.append("fps/ping setting was not sent")
 
-        artifacts = Path("/opt/cursor/artifacts")
+        artifacts = ROOT / "artifacts"
         artifacts.mkdir(parents=True, exist_ok=True)
         shadow(page, "#design").select_option("glass")
         page.wait_for_timeout(200)

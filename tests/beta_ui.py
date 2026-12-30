@@ -66,7 +66,7 @@ def main() -> int:
         page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'en', glass:true, data:data})", FIXTURE)
         if "glass" not in (page.locator("#viewport").get_attribute("class") or ""):
             failures.append("glass mode missing")
-        artifacts = Path("/opt/cursor/artifacts")
+        artifacts = ROOT / "artifacts"
         artifacts.mkdir(parents=True, exist_ok=True)
         page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'ru', glass:false, data:data})", FIXTURE)
         page.screenshot(path=str(artifacts / "beta-light.png"))
