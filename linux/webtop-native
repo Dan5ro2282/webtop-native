@@ -495,7 +495,11 @@ class WebTopWindow(Gtk.Window):
                 Gtk.main_quit()
             try:
                 self.stack.set_visible_child_name("beta")
-                self.beta.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE, None, _saved, None)
+                self.show_all()
+                def _snap() -> bool:
+                    self.beta.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE, None, _saved, None)
+                    return False
+                GLib.timeout_add(800, _snap)
                 return
             except Exception as exc:
                 try:

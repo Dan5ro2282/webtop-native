@@ -22,6 +22,25 @@ namespace WebTopNative
             }
         }
 
+        public static async System.Threading.Tasks.Task CaptureBetaAsync(Microsoft.Web.WebView2.WinForms.WebView2? beta)
+        {
+            if (!Enabled || beta?.CoreWebView2 == null) return;
+            var shot = Environment.GetEnvironmentVariable("WEBTOP_NATIVE_SHOT");
+            if (string.IsNullOrWhiteSpace(shot)) return;
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(800);
+                using (var stream = new MemoryStream())
+                {
+                    await beta.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, stream);
+                    File.WriteAllBytes(shot, stream.ToArray());
+                }
+            }
+            catch
+            {
+            }
+        }
+
         public static void Capture(Form form)
         {
             if (!Enabled) return;

@@ -23,4 +23,5 @@ if (-not (Test-Path $env:WEBTOP_NATIVE_RESULT)) { throw "Windows smoke did not w
 $json = Get-Content $env:WEBTOP_NATIVE_RESULT -Raw
 if ($json -notmatch "Math") { throw "Windows smoke beta data did not include the mocked lesson." }
 if (-not (Test-Path $env:WEBTOP_NATIVE_SHOT)) { throw "Windows smoke screenshot was not saved." }
+if ((Get-Item $env:WEBTOP_NATIVE_SHOT).Length -lt 20000) { throw "Windows smoke screenshot is blank." }
 Write-Host "PASS"
