@@ -30,6 +30,9 @@ def main() -> int:
             if wall.exists():
                 route.fulfill(status=200, content_type="image/jpeg", body=wall.read_bytes())
                 return
+            if name == "sections.js":
+                route.fulfill(status=200, content_type="application/javascript", body=(BETA / "sections.js").read_text(encoding="utf-8"))
+                return
             if file.exists():
                 kind = "text/css" if name.endswith(".css") else "application/javascript" if name.endswith(".js") else "text/html"
                 route.fulfill(status=200, content_type=kind, body=file.read_text(encoding="utf-8"))
@@ -40,7 +43,7 @@ def main() -> int:
         page.goto("https://beta.local/index.html?lang=ru")
         page.wait_for_function("() => window.__wtnBetaApply")
         page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'ru', glass:false, data:data})", FIXTURE)
-        if page.locator(".wt-nav-item").count() != 7:
+        if page.locator(".wt-nav-item").count() < 7:
             failures.append("sidebar missing")
         if "Math" not in page.locator(".wt-main").inner_text():
             failures.append("schedule fixture not shown")
@@ -73,10 +76,10 @@ def main() -> int:
         page.evaluate("(payload) => window.__wtnBetaApply(payload)", {"status": "ready", "lang": "ru", "glass": True, "wallpaper": "https://beta.local/dusk.jpg", "data": FIXTURE})
         page.screenshot(path=str(artifacts / "beta-glass.png"))
         page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'ru', glass:false, data:data})", FIXTURE)
-        page.locator(".wt-nav-item").nth(1).click()
+        page.locator(".wt-nav-item").nth(4).click()
         page.screenshot(path=str(artifacts / "beta-week.png"))
         page.evaluate("() => window.__wtnBetaApply({type:'messageBody', subject:'Quiz moved', body:'The quiz is on Friday.'})")
-        if "active" not in (page.locator(".wt-nav-item").nth(3).get_attribute("class") or ""):
+        if "active" not in (page.locator(".wt-nav-item").nth(1).get_attribute("class") or ""):
             failures.append("message view did not highlight Messages")
         page.screenshot(path=str(artifacts / "beta-message.png"))
         page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'ru', glass:false, data:data})", FIXTURE)

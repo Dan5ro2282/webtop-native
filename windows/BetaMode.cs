@@ -100,6 +100,8 @@ namespace WebTopNative
                     _ = ApplyRecordFlagAsync();
                 }
                 else if (type == "saveApiMap") _ = SaveApiMapAsync();
+                else if (type == "apiBridge") _ = ForwardBridgeAsync(json);
+                else if (type == "openClassic") OpenClassicPage(MessageProtocol.ReadString(json, "path"));
                 else if (type == "settings" || type == "chooseImage" || type == "chooseSound" || type == "previewSound" || type == "testNotify" || type == "checkUpdates" || type == "copyLog")
                 {
                     var parsed = MessageProtocol.Parse(json);
@@ -384,6 +386,35 @@ namespace WebTopNative
             }
             var data = parsed.ContainsKey("data") ? parsed["data"] as Dictionary<string, object> : null;
             _apiWait.TrySetResult(data == null ? null : AsNullable(data));
+        }
+
+        private async System.Threading.Tasks.Task ForwardBridgeAsync(string json)
+        {
+            if (_webView.CoreWebView2 == null) return;
+            var reqId = MessageProtocol.ReadString(json, "reqId");
+            var path = MessageProtocol.ReadString(json, "path");
+            if (string.IsNullOrEmpty(path) || !path.StartsWith("/server/", StringComparison.Ordinal) || path.IndexOf("..", StringComparison.Ordinal) >= 0)
+            {
+                return;
+            }
+
+            var script = "window.__wtnBridge && window.__wtnBridge(" + json + ");";
+            try { await _webView.CoreWebView2.ExecuteScriptAsync(script); }
+            catch (Exception ex) { DebugLog.Write("bridge failed " + ex.GetType().Name + " " + reqId.Length); }
+        }
+
+        internal void DeliverBridgeResult(string json)
+        {
+            if (_betaView?.CoreWebView2 == null) return;
+            try { _betaView.CoreWebView2.PostWebMessageAsJson(json); }
+            catch (Exception ex) { DebugLog.Write("bridge result failed " + ex.GetType().Name); }
+        }
+
+        private void OpenClassicPage(string path)
+        {
+            if (string.IsNullOrEmpty(path) || path[0] != '/' || path.IndexOf("..", StringComparison.Ordinal) >= 0) path = "/";
+            SetBetaMode(false);
+            _webView.CoreWebView2?.Navigate("https://webtop.smartschool.co.il" + path);
         }
 
         internal async System.Threading.Tasks.Task HandleApiRequestAsync(string json)

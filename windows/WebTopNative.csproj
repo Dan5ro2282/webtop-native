@@ -50,6 +50,7 @@
     <None Include="..\shared\panel.js" Link="shared\panel.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\api\client.js" Link="shared\api\client.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\api\parse.js" Link="shared\api\parse.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\shared\api\bridge.js" Link="shared\api\bridge.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\beta\*" Link="shared\beta\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\wallpapers\*.jpg" Link="shared\wallpapers\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -55,14 +55,7 @@
   }
 
   function nav() {
-    var box = document.getElementById("nav");
-    box.textContent = "";
-    ["home", "schedule", "homework", "messages", "grades", "events", "attendance"].forEach(function (name) {
-      var btn = el("button", "wt-nav-item" + (state.view === name ? " active" : ""), t(name));
-      btn.type = "button";
-      btn.addEventListener("click", function () { state.view = name; state.message = null; render(); });
-      box.appendChild(btn);
-    });
+    if (window.__wtnRenderNav) window.__wtnRenderNav();
   }
 
   function sectionState(ok) {
@@ -195,7 +188,9 @@
       main.appendChild(detail);
       return;
     }
-    if (state.view === "home") renderHome(main, data);
+    if (window.__wtnRenderSection && state.view !== "home") {
+      window.__wtnRenderSection(main, data);
+    } else if (state.view === "home") renderHome(main, data);
     else if (state.view === "schedule") {
       var scheduleProblem = sectionState(data.scheduleOk);
       if (scheduleProblem) {
@@ -258,7 +253,7 @@
     state.data = payload.data || state.data;
     if (payload.type === "messageBody") {
       state.message = payload;
-      state.view = "messages";
+      state.view = "mail";
     }
     render();
   };
@@ -374,6 +369,7 @@
       post({ type: "toggleBeta" });
     }
   });
+  window.__wtnBeta = { state: state, t: t, post: post, el: el, render: render, fmt: fmt };
   render();
   post({ type: "betaReady" });
 })();

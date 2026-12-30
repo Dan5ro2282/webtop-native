@@ -135,7 +135,7 @@ def shadow(page, selector: str):
 def main() -> int:
     failures: list[str] = []
     files = bundle_files()
-    if files != ["glass.js", "notify.js", "fps.js", "api/parse.js", "api/client.js", "panel.js"]:
+    if files != ["glass.js", "notify.js", "fps.js", "api/parse.js", "api/client.js", "api/bridge.js", "panel.js"]:
         failures.append("unexpected bootstrap order: %s" % files)
 
     with sync_playwright() as playwright:

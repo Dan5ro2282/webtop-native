@@ -17,6 +17,14 @@ button { font: inherit; }
 .wt-sidebar { width: 210px; padding: 16px 12px; background: #fff; border-inline-end: 1px solid rgba(15,23,42,.08); display: flex; flex-direction: column; gap: 4px; }
 .wt-nav-item { display: flex; justify-content: space-between; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: #334155; text-align: start; cursor: pointer; }
 .wt-nav-item.active { background: rgba(14,116,144,.12); color: #0E7490; font-weight: 600; }
+.wt-nav-sub { padding-inline-start: 22px; font-size: 13px; }
+.wt-nav-group { width: 100%; text-align: start; border: 0; background: transparent; color: #334155; padding: 8px 12px; cursor: pointer; font-weight: 600; }
+.wt-main.section { display: block; }
+.dialog { position: fixed; inset: 8% 12%; background: #fff; border: 1px solid rgba(15,23,42,.15); border-radius: 12px; padding: 16px; overflow: auto; z-index: 5; }
+.dialog label, .dialog input, .dialog textarea, .dialog select { display: block; width: 100%; margin-top: 8px; }
+.dialog textarea { min-height: 120px; }
+.msg-html { line-height: 1.45; }
+.msg-html a { color: #0E7490; }
 .wt-nav-count { background: #0EA5E9; color: #fff; border-radius: 99px; padding: 1px 7px; font-size: 11px; }
 .wt-main { flex: 1; padding: 18px; overflow: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-content: start; }
 .wt-card { background: #fff; border: 1px solid rgba(15,23,42,.08); border-radius: 14px; padding: 14px 16px; }

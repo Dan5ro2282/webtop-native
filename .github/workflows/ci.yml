@@ -35,6 +35,7 @@ jobs:
           node tests/student_account.mjs
           python tests/beta_ui.py
           python tests/api_bridge.py
+          python tests/beta_sections.py
 
   linux:
     needs: [test]

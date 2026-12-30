@@ -9,7 +9,27 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TODAY = "2026-12-30"
 
+LAST_FORM = {}
+
 RESPONSES = {
+    "/server/api/messageBox/GetMessagesOutbox": {"status": True, "data": []},
+    "/server/api/messageBox/GetMessagesDraft": {"status": True, "data": []},
+    "/server/api/messageBox/GetMessagesDeleted": {"status": True, "data": []},
+    "/server/api/messageBox/RecipientsAutoComplete": {"status": True, "data": [{"itemId": "teacher-1", "firstName": "Dana", "lastName": "Cohen", "type": "Teacher", "mailType": "Teacher"}]},
+    "/server/api/messageBox/ReplyAndForwardMessage": {"status": True, "data": {"IsAllowdToReplay": True, "messageData": {"senderId": "teacher-1"}, "recipients": [{"itemId": "teacher-1", "firstName": "Dana", "lastName": "Cohen", "type": "Teacher"}]}},
+    "/server/api/messageBox/SendMessage": {"status": True, "data": True},
+    "/server/api/messageBox/SaveDraft": {"status": True, "data": "draft-1"},
+    "/server/api/messageBox/DeleteMessages": {"status": True, "data": True},
+    "/server/api/assignmentsHomework/GetByDue": {"status": True, "data": {"items": [{"id": "a1", "subjectName": "History", "text": "Read chapter", "isDone": False}]}},
+    "/server/api/assignmentsHomework/SetDone": {"status": True, "data": {"id": "a1", "isDone": True}},
+    "/server/api/PupilCard/GetOutClassDiciplines": {"status": True, "data": {"events": [{"eventName": "Trip", "eventDate": "2026-12-20"}]}},
+    "/server/api/PupilCard/GetPupilPeriodGrades": {"status": True, "data": [{"subject_name": "History", "final_grade": 88}]},
+    "/server/api/PupilCard/GetPupilEvaluationList": {"status": True, "data": {"isLocked": True, "evaluations": []}},
+    "/server/api/PupilCard/GetPupilJustificationRequestList": {"status": True, "data": [{"id": 7, "eventName": "Late", "status": "pending"}]},
+    "/server/api/PupilCard/RequestJustification": {"status": True, "data": {"id": 8}},
+    "/server/api/PupilCard/CancelJustificationRequest": {"status": True, "data": True},
+    "/server/api/Notification/GetNotificationList": {"status": True, "data": [{"itemId": "n1", "message": "Schedule changed", "read_date": None}]},
+    "/server/api/Notification/UpdateNotificationReadStatus": {"status": True, "data": True},
     "/server/api/dashboard/CheckToken": {"status": True, "data": True},
     "/server/api/dashboard/InitDashboard": {"status": True, "data": {"childrens": None, "allowGetHomeWork": True, "allowGetGrades": True, "allowGetPupilDiciplineEvents": True}},
     "/server/api/PupilCard/GetSettingsList": {"status": True, "data": {"isParent": False, "currentStudyYear": 2027, "children": [{"id": "enc-student", "firstName": "Test", "lastName": "Student", "classCode": 8, "classNum": 2}]}},
@@ -58,18 +78,36 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, html, "text/html; charset=utf-8")
 
     def do_POST(self) -> None:
-        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        full_type = self.headers.get("Content-Type") or ""
+        content_type = full_type.split(";")[0].strip().lower()
+        if content_type == "multipart/form-data":
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length else b""
+            LAST_FORM.clear()
+            LAST_FORM["path"] = self.path.split("?", 1)[0]
+            LAST_FORM["raw"] = raw.decode("utf-8", "replace")
+            payload = RESPONSES.get(LAST_FORM["path"], {"status": False})
+            self._send(200, json.dumps(payload).encode("utf-8"), "application/json")
+            return
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
         if content_type != "application/json" or not raw or raw.startswith(b"\xef\xbb\xbf"):
             self._send(400, b'{"title":"invalid request"}', "application/json")
+            return
+        path = self.path.split("?", 1)[0]
+        if "multipart/form-data" in (self.headers.get("Content-Type") or ""):
+            LAST_FORM.clear()
+            LAST_FORM["path"] = path
+            LAST_FORM["raw"] = raw.decode("utf-8", "replace")
+            payload = RESPONSES.get(path, {"status": False, "errorDescription": "missing"})
+            self._send(200, json.dumps(payload).encode("utf-8"), "application/json")
             return
         try:
             json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             self._send(400, b'{"title":"invalid json"}', "application/json")
             return
-        payload = RESPONSES.get(self.path.split("?", 1)[0], {"status": False, "errorDescription": "missing"})
+        payload = RESPONSES.get(path, {"status": False, "errorDescription": "missing"})
         self._send(200, json.dumps(payload).encode("utf-8"), "application/json")
 
 

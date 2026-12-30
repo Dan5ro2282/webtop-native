@@ -356,7 +356,7 @@ class WebTopWindow(Gtk.Window):
             manager.connect("script-message-received::webtop", self._on_page_message)
         except Exception:
             pass
-        source = read_shared("glass.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js") + "\n" + read_shared("api/parse.js") + "\n" + read_shared("api/client.js") + "\n" + read_shared("panel.js")
+        source = read_shared("glass.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js") + "\n" + read_shared("api/parse.js") + "\n" + read_shared("api/client.js") + "\n" + read_shared("api/bridge.js") + "\n" + read_shared("panel.js")
         if source.strip():
             script = WebKit2.UserScript.new(
                 source,
@@ -421,6 +421,18 @@ class WebTopWindow(Gtk.Window):
                 self._refresh_beta()
         elif kind == "readMessage":
             self._run_js("window.__wtnApiReadMessage && window.__wtnApiReadMessage(" + json.dumps(message.get("id") or "") + ");")
+        elif kind == "apiBridge":
+            path = message.get("path") or ""
+            if isinstance(path, str) and path.startswith("/server/") and ".." not in path:
+                self._run_js("window.__wtnBridge && window.__wtnBridge(%s);" % json.dumps(message))
+        elif kind == "openClassic":
+            path = message.get("path") or "/"
+            if not isinstance(path, str) or not path.startswith("/") or ".." in path:
+                path = "/"
+            self.settings["betaGui"] = False
+            save_settings(self.settings)
+            self.stack.set_visible_child_name("page")
+            self.webview.load_uri("https://webtop.smartschool.co.il" + path)
         elif kind in ("settings", "chooseImage", "previewSound", "testNotify", "checkUpdates", "copyLog", "recordApi", "saveApiMap", "toggleBeta"):
             self._handle_beta_host_message(kind, message)
 
@@ -773,6 +785,12 @@ class WebTopWindow(Gtk.Window):
         if kind == "messageBody":
             script = "window.__wtnBetaApply && window.__wtnBetaApply(" + json.dumps(message) + ");"
             self.beta.run_javascript(script, None, None, None)
+            return
+        if kind == "apiBridgeResult":
+            script = "window.__wtnBetaBridgeResult && window.__wtnBetaBridgeResult(%s);" % json.dumps(message)
+            self.beta.run_javascript(script, None, None, None)
+            return
+        if kind == "apiBridgeLog":
             return
         if kind == "apiRequest":
             self._host_api_request(message)

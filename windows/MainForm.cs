@@ -453,6 +453,16 @@ namespace WebTopNative
                     CompleteApiResult(json);
                     return;
                 }
+                if (MessageProtocol.ReadString(json, "type") == "apiBridgeResult")
+                {
+                    DeliverBridgeResult(json);
+                    return;
+                }
+                if (MessageProtocol.ReadString(json, "type") == "apiBridgeLog")
+                {
+                    DebugLog.Write("api " + MessageProtocol.ReadString(json, "path") + " " + MessageProtocol.ReadInt(json, "status", 0));
+                    return;
+                }
                 if (MessageProtocol.ReadString(json, "type") == "toggleBeta")
                 {
                     SetBetaMode(!_settings.BetaGui);
