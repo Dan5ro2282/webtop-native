@@ -43,8 +43,11 @@ def main() -> int:
         page.goto("https://beta.local/index.html?lang=ru")
         page.wait_for_function("() => window.__wtnBetaApply")
         page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'ru', glass:false, data:data})", FIXTURE)
-        if page.locator(".wt-nav-item").count() < 7:
+        nav_text = page.locator("#nav").inner_text()
+        if "Концентрация информации" not in nav_text or "Почтовый ящик" not in nav_text:
             failures.append("sidebar missing")
+        if page.locator(".wt-nav-group").count() < 3:
+            failures.append("sidebar groups missing")
         if "Math" not in page.locator(".wt-main").inner_text():
             failures.append("schedule fixture not shown")
         if "ета" not in page.locator("#betaBadge").inner_text() and "beta" not in page.locator("#betaBadge").inner_text().lower():
@@ -76,7 +79,8 @@ def main() -> int:
         page.evaluate("(payload) => window.__wtnBetaApply(payload)", {"status": "ready", "lang": "ru", "glass": True, "wallpaper": "https://beta.local/dusk.jpg", "data": FIXTURE})
         page.screenshot(path=str(artifacts / "beta-glass.png"))
         page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'ru', glass:false, data:data})", FIXTURE)
-        page.locator(".wt-nav-item").nth(4).click()
+        page.locator(".wt-nav-group").first.click()
+        page.get_by_text("Количество часов и изменения").click()
         page.screenshot(path=str(artifacts / "beta-week.png"))
         page.evaluate("() => window.__wtnBetaApply({type:'messageBody', subject:'Quiz moved', body:'The quiz is on Friday.'})")
         if "active" not in (page.locator(".wt-nav-item").nth(1).get_attribute("class") or ""):

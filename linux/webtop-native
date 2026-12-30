@@ -327,6 +327,10 @@ class WebTopWindow(Gtk.Window):
             pass
         if os.path.isfile(beta_path):
             self.beta.load_uri("file://" + os.path.abspath(beta_path))
+        try:
+            self.context.connect("download-started", self._on_beta_download)
+        except Exception:
+            pass
         self.stack.add_named(self.beta, "beta")
         self.stack.add_named(self._build_error_page(), "error")
         self.add(self.stack)
@@ -366,6 +370,91 @@ class WebTopWindow(Gtk.Window):
                 None,
             )
             manager.add_script(script)
+
+    def _collect_chunk(self, attr: str, message: dict) -> str:
+        bags = getattr(self, attr, None)
+        if bags is None:
+            bags = {}
+            setattr(self, attr, bags)
+        req_id = str(message.get("reqId") or "")
+        try:
+            index = int(message.get("index"))
+            total = int(message.get("total"))
+        except (TypeError, ValueError):
+            return ""
+        part = message.get("part")
+        if not req_id or not isinstance(part, str) or index < 0 or total <= 0 or index >= total:
+            return ""
+        bag = bags.get(req_id)
+        if not bag or bag.get("total") != total:
+            bag = {"total": total, "parts": [None] * total}
+            bags[req_id] = bag
+        bag["parts"][index] = part
+        if any(item is None for item in bag["parts"]):
+            return ""
+        bags.pop(req_id, None)
+        return "".join(bag["parts"])
+
+    def _forward_bridge(self, message: dict) -> None:
+        path = message.get("path") or ""
+        if not isinstance(path, str) or not path.startswith("/server/") or ".." in path:
+            return
+        raw = json.dumps(message)
+        if len(raw) <= 48000:
+            self._run_js("window.__wtnBridge && window.__wtnBridge(%s);" % raw)
+            return
+        req_id = str(message.get("reqId") or "")
+        size = 32000
+        total = (len(raw) + size - 1) // size
+        for index in range(total):
+            part = raw[index * size:(index + 1) * size]
+            self._run_js(
+                "window.__wtnBridgeChunk && window.__wtnBridgeChunk(%s,%d,%d,%s);"
+                % (json.dumps(req_id), index, total, json.dumps(part))
+            )
+
+    def _deliver_bridge_result(self, message: dict) -> None:
+        raw = json.dumps(message)
+        if len(raw) <= 48000:
+            script = "window.__wtnBetaBridgeResult && window.__wtnBetaBridgeResult(%s);" % raw
+            self.beta.run_javascript(script, None, None, None)
+            return
+        req_id = str(message.get("reqId") or "")
+        size = 32000
+        total = (len(raw) + size - 1) // size
+        for index in range(total):
+            chunk = {"type": "apiBridgeResultChunk", "reqId": req_id, "index": index, "total": total, "part": raw[index * size:(index + 1) * size]}
+            script = "window.__wtnBetaBridgeResult && window.__wtnBetaBridgeResult(%s);" % json.dumps(chunk)
+            self.beta.run_javascript(script, None, None, None)
+
+    def _save_download(self, message: dict) -> None:
+        name = os.path.basename(str(message.get("fileName") or "file")) or "file"
+        payload = message.get("fileBase64") or ""
+        if not isinstance(payload, str) or not payload:
+            return
+        folder = os.path.join(os.path.expanduser("~"), "Downloads")
+        try:
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, name)
+            with open(path, "wb") as handle:
+                handle.write(base64.b64decode(payload))
+            script = "window.__wtnBetaApply && window.__wtnBetaApply(%s);" % json.dumps({"type": "fileSaved", "path": path})
+            # fileSaved is handled by the beta bridge listener on Windows; Linux shows the path in the page alert hook.
+            self.beta.run_javascript(
+                "window.alert && window.alert(%s);" % json.dumps("Saved: " + path),
+                None, None, None,
+            )
+        except Exception:
+            pass
+
+    def _on_beta_download(self, _view, download) -> None:
+        try:
+            folder = os.path.join(os.path.expanduser("~"), "Downloads")
+            os.makedirs(folder, exist_ok=True)
+            name = os.path.basename(download.get_request().get_uri().split("?")[0]) or "file"
+            download.set_destination("file://" + os.path.join(folder, name))
+        except Exception:
+            pass
 
     def _run_js(self, script: str) -> None:
         try:
@@ -422,9 +511,23 @@ class WebTopWindow(Gtk.Window):
         elif kind == "readMessage":
             self._run_js("window.__wtnApiReadMessage && window.__wtnApiReadMessage(" + json.dumps(message.get("id") or "") + ");")
         elif kind == "apiBridge":
-            path = message.get("path") or ""
-            if isinstance(path, str) and path.startswith("/server/") and ".." not in path:
-                self._run_js("window.__wtnBridge && window.__wtnBridge(%s);" % json.dumps(message))
+            self._forward_bridge(message)
+        elif kind == "apiBridgeChunk":
+            assembled = self._collect_chunk("_bridge_chunks", message)
+            if assembled:
+                try:
+                    self._forward_bridge(json.loads(assembled))
+                except Exception:
+                    pass
+        elif kind == "saveFile":
+            self._save_download(message)
+        elif kind == "saveFileChunk":
+            assembled = self._collect_chunk("_save_chunks", message)
+            if assembled:
+                try:
+                    self._save_download(json.loads(assembled))
+                except Exception:
+                    pass
         elif kind == "openClassic":
             path = message.get("path") or "/"
             if not isinstance(path, str) or not path.startswith("/") or ".." in path:
@@ -787,8 +890,15 @@ class WebTopWindow(Gtk.Window):
             self.beta.run_javascript(script, None, None, None)
             return
         if kind == "apiBridgeResult":
-            script = "window.__wtnBetaBridgeResult && window.__wtnBetaBridgeResult(%s);" % json.dumps(message)
-            self.beta.run_javascript(script, None, None, None)
+            self._deliver_bridge_result(message)
+            return
+        if kind == "apiBridgeResultChunk":
+            assembled = self._collect_chunk("_result_chunks", message)
+            if assembled:
+                try:
+                    self._deliver_bridge_result(json.loads(assembled))
+                except Exception:
+                    pass
             return
         if kind == "apiBridgeLog":
             return

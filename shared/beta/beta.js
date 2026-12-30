@@ -188,9 +188,9 @@
       main.appendChild(detail);
       return;
     }
-    if (window.__wtnRenderSection && state.view !== "home") {
+    if (window.__wtnRenderSection) {
       window.__wtnRenderSection(main, data);
-    } else if (state.view === "home") renderHome(main, data);
+    } else if (state.view === "home" || state.view === "dashboard") renderHome(main, data);
     else if (state.view === "schedule") {
       var scheduleProblem = sectionState(data.scheduleOk);
       if (scheduleProblem) {
