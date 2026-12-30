@@ -327,7 +327,10 @@ class WebTopWindow(Gtk.Window):
             pass
         if os.path.isfile(beta_path):
             self.beta.load_uri("file://" + os.path.abspath(beta_path))
-        self.beta.connect("download-started", self._on_beta_download)
+        try:
+            self.context.connect("download-started", self._on_beta_download)
+        except Exception:
+            pass
         self.stack.add_named(self.beta, "beta")
         self.stack.add_named(self._build_error_page(), "error")
         self.add(self.stack)
