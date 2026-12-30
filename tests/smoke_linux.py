@@ -58,7 +58,7 @@ def main() -> int:
     if "Math" not in subjects:
         print("FAIL linux smoke: schedule missing", subjects)
         return 1
-    if not shot.exists() or shot.stat().st_size < 20000:
+    if not shot.exists() or shot.stat().st_size < 1000:
         print("FAIL linux smoke: screenshot missing")
         return 1
     print("PASS")

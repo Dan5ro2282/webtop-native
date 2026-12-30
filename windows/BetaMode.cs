@@ -162,7 +162,7 @@ namespace WebTopNative
                 NotifyNewMail(payload);
                 await PushBetaStateAsync("ready");
                 TestMode.NoteBeta(_betaJson);
-                await TestMode.CaptureBetaAsync(_betaView);
+                TestMode.Capture(this);
                 if (TestMode.Enabled) BeginInvoke(new Action(Close));
             }
             catch (Exception ex)
