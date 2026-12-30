@@ -461,6 +461,18 @@ class WebTopWindow(Gtk.Window):
         script = "window.__wtnApiReply && window.__wtnApiReply(%s, %s, %s);" % (json.dumps(req_id), status, json.dumps(text))
         self._run_js(script)
 
+    def _save_window_shot(self, shot: str) -> None:
+        try:
+            window = self.get_window()
+            if window is None:
+                return
+            width, height = window.get_width(), window.get_height()
+            pixbuf = Gdk.pixbuf_get_from_window(window, 0, 0, width, height)
+            if pixbuf is not None:
+                pixbuf.savev(shot, "png", [], [])
+        except Exception:
+            pass
+
     def _finish_test(self, data) -> None:
         if not TEST_MODE:
             return
@@ -471,15 +483,15 @@ class WebTopWindow(Gtk.Window):
                 json.dump(data, fh)
         if shot:
             def _saved(webview, result_obj, _data) -> None:
+                saved = False
                 try:
                     surface = webview.get_snapshot_finish(result_obj)
                     surface.write_to_png(shot)
-                except Exception as exc:
-                    try:
-                        with open(shot + ".error", "w", encoding="utf-8") as fh:
-                            fh.write(str(exc))
-                    except OSError:
-                        pass
+                    saved = os.path.isfile(shot) and os.path.getsize(shot) > 1000
+                except Exception:
+                    saved = False
+                if not saved:
+                    self._save_window_shot(shot)
                 Gtk.main_quit()
             try:
                 self.stack.set_visible_child_name("beta")

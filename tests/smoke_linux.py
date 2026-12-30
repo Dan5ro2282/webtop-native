@@ -50,6 +50,9 @@ def main() -> int:
     if not result.exists():
         print("FAIL linux smoke: beta data was not written")
         return 1
+    if not shot.exists():
+        print("FAIL linux smoke: screenshot missing; result was written")
+        return 1
     data = json.loads(result.read_text(encoding="utf-8"))
     subjects = [row.get("subject") for row in data.get("todaySchedule") or data.get("schedule") or []]
     if "Math" not in subjects:
