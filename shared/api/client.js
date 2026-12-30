@@ -142,6 +142,19 @@
     });
   };
 
+  window.__wtnApiReadMessage = function (messageId) {
+    return apiPost("/server/api/messageBox/GetMessagesInboxData", {
+      MessageId: messageId,
+      FilterId: 0,
+      IsInBox: true
+    }).then(function (result) {
+      var data = dataOf(result) || {};
+      var message = data.messageData || data;
+      var body = String(message.messageContent || "").replace(/<[^>]+>/g, " ");
+      postHost({ type: "messageBody", id: messageId, subject: message.subject || "", body: body });
+    });
+  };
+
   window.__wtnApiLoginSnapshot = function () {
     var found = null;
     try {

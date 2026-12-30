@@ -433,6 +433,10 @@ class WebTopWindow(Gtk.Window):
         if not isinstance(message, dict):
             return
         kind = message.get("type")
+        if kind == "messageBody":
+            script = "window.__wtnBetaApply && window.__wtnBetaApply(" + json.dumps(message) + ");"
+            self.beta.run_javascript(script, None, None, None)
+            return
         if kind == "apiResult":
             if message.get("reqId") != getattr(self, "_api_req", ""):
                 return
