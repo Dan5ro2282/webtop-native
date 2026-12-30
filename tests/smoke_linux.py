@@ -34,7 +34,7 @@ def main() -> int:
         "WEBTOP_NATIVE_SHOT": str(shot),
         "HOME": tempfile.mkdtemp(prefix="wtn-home-"),
     })
-    proc = subprocess.Popen(["xvfb-run", "-a", sys.executable, str(ROOT / "linux" / "webtop-native")], env=env)
+    proc = subprocess.Popen(["xvfb-run", "-a", "/usr/bin/python3", str(ROOT / "linux" / "webtop-native")], env=env)
     deadline = time.time() + 40
     while time.time() < deadline and not (result.exists() and shot.exists()):
         if proc.poll() is not None and not result.exists():
