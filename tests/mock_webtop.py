@@ -38,7 +38,14 @@ class Handler(BaseHTTPRequestHandler):
         self._send(204, b"", "text/plain")
 
     def do_GET(self) -> None:
-        html = b"<!DOCTYPE html><html><body><h1>WebTop test session</h1></body></html>"
+        if self.path.startswith("/frame"):
+            html = b"<!DOCTYPE html><html><head><title>Checking your Browser...</title></head><body>frame</body></html>"
+            self._send(200, html, "text/html; charset=utf-8")
+            return
+        frame = getattr(self.server, "frame_origin", "")
+        html = ("<!DOCTYPE html><html><body><h1>WebTop test session</h1>"
+                "<iframe src=\"" + frame + "/frame\" title=\"Checking your Browser...\"></iframe>"
+                "</body></html>").encode("utf-8")
         self._send(200, html, "text/html; charset=utf-8")
 
     def do_POST(self) -> None:
@@ -55,5 +62,9 @@ def serve(port: int = 0) -> ThreadingHTTPServer:
 
 
 if __name__ == "__main__":
+    import threading
+    frame = serve(8766)
+    threading.Thread(target=frame.serve_forever, daemon=True).start()
     httpd = serve(8765)
+    httpd.frame_origin = "http://127.0.0.1:8766"
     httpd.serve_forever()

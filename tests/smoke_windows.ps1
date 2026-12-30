@@ -3,6 +3,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $out = if ($env:WEBTOP_SMOKE_OUT) { $env:WEBTOP_SMOKE_OUT } else { Join-Path $env:TEMP "webtop-smoke-windows" }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $mock = Start-Process -FilePath "python" -ArgumentList "$root\tests\mock_webtop.py" -PassThru -WindowStyle Hidden
+$frame = Start-Process -FilePath "python" -ArgumentList "-c", "from tests.mock_webtop import serve; s=serve(8766); s.serve_forever()" -WorkingDirectory $root -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 1
 $exe = Get-ChildItem -Path "$root\windows\bin" -Recurse -Filter WebTopNative.exe | Select-Object -First 1
 if (-not $exe) { throw "WebTopNative.exe was not built." }
@@ -19,6 +20,9 @@ while ((Get-Date) -lt $deadline -and -not (Test-Path $env:WEBTOP_NATIVE_RESULT))
 }
 if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
 if (-not $mock.HasExited) { Stop-Process -Id $mock.Id -Force }
+if ($frame -and -not $frame.HasExited) { Stop-Process -Id $frame.Id -Force }
+$popups = Get-Process | Where-Object { $_.MainWindowTitle -like "*Checking your Browser*" }
+if ($popups) { throw "Windows smoke opened a browser-check popup." }
 if (-not (Test-Path $env:WEBTOP_NATIVE_RESULT)) { throw "Windows smoke did not write beta data." }
 $json = Get-Content $env:WEBTOP_NATIVE_RESULT -Raw
 if ($json -notmatch "Math") { throw "Windows smoke beta data did not include the mocked lesson." }

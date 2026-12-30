@@ -49,6 +49,14 @@ def main() -> int:
         page.locator("#logoBtn").click()
         if page.locator("#settingsPanel").get_attribute("hidden") is not None:
             failures.append("settings panel did not open")
+        settings_text = page.locator("#settingsPanel").inner_text()
+        for label in ("Стекло", "Русский", "English", "עברית", "Проверить обновления"):
+            if label not in settings_text:
+                failures.append("settings missing " + label)
+        page.locator("#settingsPanel input[type=checkbox]").first.click()
+        posted = page.evaluate("() => window.__msgs")
+        if not any(item.get("type") == "settings" and "themeEnabled" in item for item in posted):
+            failures.append("glass toggle did not post settings")
         page.locator("#logoBtn").click()
         page.locator("#classicBtn").click()
         messages = page.evaluate("() => window.__msgs")
@@ -68,6 +76,8 @@ def main() -> int:
         page.locator(".wt-nav-item").nth(1).click()
         page.screenshot(path=str(artifacts / "beta-week.png"))
         page.evaluate("() => window.__wtnBetaApply({type:'messageBody', subject:'Quiz moved', body:'The quiz is on Friday.'})")
+        if "active" not in (page.locator(".wt-nav-item").nth(3).get_attribute("class") or ""):
+            failures.append("message view did not highlight Messages")
         page.screenshot(path=str(artifacts / "beta-message.png"))
         page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'ru', glass:false, data:data})", FIXTURE)
         page.locator("#logoBtn").click()

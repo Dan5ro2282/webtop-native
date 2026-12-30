@@ -1,8 +1,8 @@
 (function () {
   var I18N = {
-    ru: { home: "Главная", schedule: "Расписание", homework: "Домашние задания", messages: "Сообщения", grades: "Оценки", events: "События", attendance: "Посещаемость", today: "Расписание на сегодня", classic: "Обычный WebTop", beta: "Бета нового вида", loading: "Загрузка…", empty: "Пока пусто", error: "Не удалось загрузить", openClassic: "Открыть в обычном WebTop", settings: "Настройки", refresh: "Обновить", updated: "Обновлено", prev: "Предыдущая неделя", next: "Следующая неделя", login: "Сначала войдите в WebTop", record: "Записывать карту API", saveMap: "Сохранить карту API" },
-    en: { home: "Home", schedule: "Schedule", homework: "Homework", messages: "Messages", grades: "Grades", events: "Events", attendance: "Attendance", today: "Today's schedule", classic: "Classic WebTop", beta: "New GUI beta", loading: "Loading…", empty: "Nothing here yet", error: "Could not load", openClassic: "Open in classic WebTop", settings: "Settings", refresh: "Refresh", updated: "Updated", prev: "Previous week", next: "Next week", login: "Sign in to WebTop first", record: "Record API map", saveMap: "Save API map" },
-    he: { home: "ראשי", schedule: "מערכת", homework: "שיעורי בית", messages: "הודעות", grades: "ציונים", events: "אירועים", attendance: "נוכחות", today: "מערכת להיום", classic: "WebTop רגיל", beta: "בטא של התצוגה החדשה", loading: "טוען…", empty: "אין עדיין נתונים", error: "הטעינה נכשלה", openClassic: "פתיחה ב-WebTop הרגיל", settings: "הגדרות", refresh: "רענון", updated: "עודכן", prev: "שבוע קודם", next: "שבוע הבא", login: "קודם יש להיכנס ל-WebTop", record: "הקלטת מפת API", saveMap: "שמירת מפת API" }
+    ru: { home: "Главная", schedule: "Расписание", homework: "Домашние задания", messages: "Сообщения", grades: "Оценки", events: "События", attendance: "Посещаемость", today: "Расписание на сегодня", classic: "Обычный WebTop", beta: "Бета нового вида", loading: "Загрузка…", empty: "Пока пусто", error: "Не удалось загрузить", openClassic: "Открыть в обычном WebTop", settings: "Настройки", refresh: "Обновить", updated: "Обновлено", prev: "Предыдущая неделя", next: "Следующая неделя", login: "Сначала войдите в WebTop", record: "Записывать карту API", saveMap: "Сохранить карту API", glass: "Стекло", custom: "Своё изображение", chooseImage: "Выбрать изображение", blur: "Размытие", notifications: "Уведомления", preview: "Прослушать", testNotify: "Проверить уведомление", tray: "Оставлять в трее", autoUpdate: "Проверять обновления автоматически", checkUpdates: "Проверить обновления", copyLog: "Скопировать журнал" },
+    en: { home: "Home", schedule: "Schedule", homework: "Homework", messages: "Messages", grades: "Grades", events: "Events", attendance: "Attendance", today: "Today's schedule", classic: "Classic WebTop", beta: "New GUI beta", loading: "Loading…", empty: "Nothing here yet", error: "Could not load", openClassic: "Open in classic WebTop", settings: "Settings", refresh: "Refresh", updated: "Updated", prev: "Previous week", next: "Next week", login: "Sign in to WebTop first", record: "Record API map", saveMap: "Save API map", glass: "Glass", custom: "Custom image", chooseImage: "Choose image", blur: "Blur", notifications: "Notifications", preview: "Preview sound", testNotify: "Test notification", tray: "Keep running in tray", autoUpdate: "Check for updates automatically", checkUpdates: "Check for updates", copyLog: "Copy debug log" },
+    he: { home: "ראשי", schedule: "מערכת", homework: "שיעורי בית", messages: "הודעות", grades: "ציונים", events: "אירועים", attendance: "נוכחות", today: "מערכת להיום", classic: "WebTop רגיל", beta: "בטא של התצוגה החדשה", loading: "טוען…", empty: "אין עדיין נתונים", error: "הטעינה נכשלה", openClassic: "פתיחה ב-WebTop הרגיל", settings: "הגדרות", refresh: "רענון", updated: "עודכן", prev: "שבוע קודם", next: "שבוע הבא", login: "קודם יש להיכנס ל-WebTop", record: "הקלטת מפת API", saveMap: "שמירת מפת API", glass: "זכוכית", custom: "תמונה מותאמת", chooseImage: "בחירת תמונה", blur: "טשטוש", notifications: "התראות", preview: "השמעה", testNotify: "בדיקת התראה", tray: "השאר במגש", autoUpdate: "בדיקת עדכונים אוטומטית", checkUpdates: "בדיקת עדכונים", copyLog: "העתקת יומן" }
   };
   var days = { ru: ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri"], he: ["א", "ב", "ג", "ד", "ה", "ו"] };
   var state = { lang: "ru", view: "home", data: null, status: "loading", glass: false, wallpaper: "", opacity: 55, message: null };
@@ -229,36 +229,114 @@
     state.glass = !!payload.glass;
     state.wallpaper = payload.wallpaper || "";
     state.opacity = payload.opacity || 55;
+    state.blur = !!payload.blur;
+    state.notifications = payload.notifications !== false;
+    state.tray = payload.tray !== false;
+    state.autoUpdate = payload.autoUpdate !== false;
+    state.sound = payload.sound || "notify";
+    state.wallpaperName = payload.wallpaperName || "lagoon";
+    state.recordApi = !!payload.recordApi;
     state.status = payload.status || "ready";
     state.data = payload.data || state.data;
-    if (payload.type === "messageBody") state.message = payload;
+    if (payload.type === "messageBody") {
+      state.message = payload;
+      state.view = "messages";
+    }
     render();
   };
 
   document.getElementById("classicBtn").addEventListener("click", function () { post({ type: "classic" }); });
   document.getElementById("refreshBtn").addEventListener("click", function () { post({ type: "refresh" }); });
+  function sendSettings(partial) {
+    post(Object.assign({ type: "settings" }, partial));
+  }
+
+  function toggleRow(panel, label, on, change) {
+    var row = el("label", "toggle");
+    var input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = !!on;
+    input.addEventListener("change", function () { change(input.checked); });
+    row.appendChild(document.createTextNode(label));
+    row.appendChild(input);
+    panel.appendChild(row);
+  }
+
   document.getElementById("logoBtn").addEventListener("click", function () {
     var panel = document.getElementById("settingsPanel");
     panel.hidden = !panel.hidden;
+    if (panel.hidden) return;
     panel.textContent = "";
     panel.appendChild(el("strong", "", t("settings")));
-    ["ru", "en", "he"].forEach(function (lang) {
-      var btn = el("button", "ghost", lang);
+    toggleRow(panel, t("glass"), state.glass, function (on) { state.glass = on; sendSettings({ themeEnabled: on }); render(); });
+    var wall = document.createElement("select");
+    [["lagoon", "Lagoon"], ["dusk", "Dusk"], ["sand", "Sand"], ["night", "Night"], ["custom", t("custom")]].forEach(function (pair) {
+      var option = document.createElement("option");
+      option.value = pair[0];
+      option.textContent = pair[1];
+      wall.appendChild(option);
+    });
+    wall.value = state.wallpaperName || "lagoon";
+    wall.addEventListener("change", function () { sendSettings({ wallpaper: wall.value, themeEnabled: true }); });
+    panel.appendChild(wall);
+    var image = el("button", "ghost", t("chooseImage"));
+    image.type = "button";
+    image.addEventListener("click", function () { post({ type: "chooseImage" }); });
+    panel.appendChild(image);
+    var opacity = document.createElement("input");
+    opacity.type = "range";
+    opacity.min = "30";
+    opacity.max = "90";
+    opacity.value = String(state.opacity || 55);
+    opacity.addEventListener("change", function () { sendSettings({ opacity: Number(opacity.value) }); });
+    panel.appendChild(opacity);
+    toggleRow(panel, t("blur"), state.blur, function (on) { sendSettings({ blurEnabled: on }); });
+    toggleRow(panel, t("notifications"), state.notifications, function (on) { sendSettings({ notificationsEnabled: on }); });
+    var sound = document.createElement("select");
+    [["notify", "Notify"], ["ding", "Ding"], ["chimes", "Chimes"], ["silent", "Silent"]].forEach(function (pair) {
+      var option = document.createElement("option");
+      option.value = pair[0];
+      option.textContent = pair[1];
+      sound.appendChild(option);
+    });
+    sound.value = state.sound || "notify";
+    sound.addEventListener("change", function () { sendSettings({ sound: sound.value }); });
+    panel.appendChild(sound);
+    var preview = el("button", "ghost", t("preview"));
+    preview.type = "button";
+    preview.addEventListener("click", function () { post({ type: "previewSound" }); });
+    var test = el("button", "ghost", t("testNotify"));
+    test.type = "button";
+    test.addEventListener("click", function () { post({ type: "testNotify" }); });
+    panel.appendChild(preview);
+    panel.appendChild(test);
+    if (!/Linux/i.test(navigator.userAgent)) {
+      toggleRow(panel, t("tray"), state.tray, function (on) { sendSettings({ keepRunningInTray: on }); });
+    }
+    toggleRow(panel, t("autoUpdate"), state.autoUpdate, function (on) { sendSettings({ checkUpdatesAutomatically: on }); });
+    var check = el("button", "ghost", t("checkUpdates"));
+    check.type = "button";
+    check.addEventListener("click", function () { post({ type: "checkUpdates" }); });
+    var copy = el("button", "ghost", t("copyLog"));
+    copy.type = "button";
+    copy.addEventListener("click", function () { post({ type: "copyLog" }); });
+    panel.appendChild(check);
+    panel.appendChild(copy);
+    [["ru", "Русский"], ["en", "English"], ["he", "עברית"]].forEach(function (pair) {
+      var btn = el("button", "ghost", pair[1]);
       btn.type = "button";
-      btn.addEventListener("click", function () { state.lang = lang; post({ type: "lang", lang: lang }); render(); });
+      btn.addEventListener("click", function () { state.lang = pair[0]; post({ type: "lang", lang: pair[0] }); render(); });
       panel.appendChild(btn);
     });
-    var record = el("button", "ghost", t("record"));
-    record.type = "button";
-    record.className = "ghost toggle";
-    record.addEventListener("click", function () { post({ type: "recordApi", enabled: true }); });
+    toggleRow(panel, t("record"), state.recordApi, function (on) { post({ type: "recordApi", enabled: on }); });
     var save = el("button", "ghost", t("saveMap"));
     save.type = "button";
     save.addEventListener("click", function () { post({ type: "saveApiMap" }); });
     var classic = el("button", "classic-btn", t("classic"));
     classic.type = "button";
     classic.addEventListener("click", function () { post({ type: "classic" }); });
-    panel.appendChild(record); panel.appendChild(save); panel.appendChild(classic);
+    panel.appendChild(save);
+    panel.appendChild(classic);
   });
 
   if (window.chrome && window.chrome.webview) {
@@ -269,7 +347,7 @@
     });
   }
   window.addEventListener("keydown", function (event) {
-    if (event.ctrlKey && event.shiftKey && (event.key === "B" || event.key === "b")) {
+    if (event.ctrlKey && event.shiftKey && event.code === "KeyB") {
       event.preventDefault();
       post({ type: "toggleBeta" });
     }

@@ -38,5 +38,7 @@ button { font: inherit; }
 .wtn-panel { position: fixed; inset-inline-start: 16px; bottom: 68px; width: 300px; background: rgba(15,23,42,.96); color: #f8fafc; border-radius: 16px; padding: 14px; box-shadow: 0 12px 30px rgba(2,8,23,.35); }
 .wtn-panel button { display: block; width: 100%; margin-top: 8px; }
 .wtn-panel .ghost { background: rgba(248,250,252,.12); color: #f8fafc; }
-.wtn-panel .toggle { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+.wtn-panel { max-height: calc(100% - 96px); overflow: auto; }
+.wtn-panel select, .wtn-panel input[type="range"] { display: block; width: 100%; margin-top: 8px; }
+.wtn-panel .toggle { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; color: #f8fafc; }
 .detail { grid-column: 1 / -1; }

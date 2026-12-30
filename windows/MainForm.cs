@@ -357,7 +357,10 @@ namespace WebTopNative
             }
 
             e.Cancel = true;
-            _ = OpenPopupAsync(e.Uri);
+            if (e.IsUserInitiated)
+            {
+                _ = OpenPopupAsync(e.Uri);
+            }
         }
 
         private async void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
@@ -584,7 +587,10 @@ namespace WebTopNative
         {
             HideError();
             var home = Environment.GetEnvironmentVariable("WEBTOP_NATIVE_HOME");
-            _webView.CoreWebView2?.Navigate(string.IsNullOrWhiteSpace(home) ? AppHosts.HomeUrl : home);
+            var useTestHome = TestMode.Enabled
+                && Uri.TryCreate(home, UriKind.Absolute, out var homeUri)
+                && (homeUri.Host == "127.0.0.1" || homeUri.Host == "localhost");
+            _webView.CoreWebView2?.Navigate(useTestHome ? home : AppHosts.HomeUrl);
         }
 
         private void ReloadPage()

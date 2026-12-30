@@ -31,7 +31,17 @@ namespace WebTopNative
             get
             {
                 var configured = Environment.GetEnvironmentVariable("WEBTOP_NATIVE_API");
-                return string.IsNullOrWhiteSpace(configured) ? "https://webtopserver.smartschool.co.il" : configured.TrimEnd('/');
+                if (!string.Equals(Environment.GetEnvironmentVariable("WEBTOP_NATIVE_TEST"), "1", StringComparison.Ordinal))
+                {
+                    return "https://webtopserver.smartschool.co.il";
+                }
+
+                if (Uri.TryCreate(configured, UriKind.Absolute, out var uri) && (uri.Host == "127.0.0.1" || uri.Host == "localhost"))
+                {
+                    return configured!.TrimEnd('/');
+                }
+
+                return "https://webtopserver.smartschool.co.il";
             }
         }
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };

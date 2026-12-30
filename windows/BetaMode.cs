@@ -83,7 +83,12 @@ namespace WebTopNative
                     _ = ApplyRecordFlagAsync();
                 }
                 else if (type == "saveApiMap") _ = SaveApiMapAsync();
-                else if (type == "settings") HandlePanelMessage(MessageProtocol.Parse(json)!);
+                else if (type == "settings" || type == "chooseImage" || type == "chooseSound" || type == "previewSound" || type == "testNotify" || type == "checkUpdates" || type == "copyLog")
+                {
+                    var parsed = MessageProtocol.Parse(json);
+                    if (parsed != null) HandlePanelMessage(parsed);
+                    _ = PushBetaStateAsync("ready");
+                }
             }
             catch (Exception ex)
             {
@@ -91,8 +96,12 @@ namespace WebTopNative
             }
         }
 
+        private DateTime _betaToggleAt = DateTime.MinValue;
+
         private void SetBetaMode(bool on)
         {
+            if ((DateTime.UtcNow - _betaToggleAt).TotalMilliseconds < 400) return;
+            _betaToggleAt = DateTime.UtcNow;
             _settings.BetaGui = on;
             _settings.Save(_settingsFile);
             ApplyBetaVisibility();
@@ -187,7 +196,7 @@ namespace WebTopNative
         {
             if (_webView.CoreWebView2 == null) return;
             var test = string.Equals(Environment.GetEnvironmentVariable("WEBTOP_NATIVE_TEST"), "1", StringComparison.Ordinal);
-            var root = Environment.GetEnvironmentVariable("WEBTOP_NATIVE_API") ?? "";
+            var root = test ? WebTopApi.ApiRoot : "";
             var script = "window.__wtnHostTransport=" + (test ? "false" : "true") + ";"
                 + (string.IsNullOrEmpty(root) ? "" : "window.__wtnApiRoot=" + ThemeHost.Quote(root) + ";");
             await _webView.CoreWebView2.ExecuteScriptAsync(script);
@@ -754,6 +763,12 @@ namespace WebTopNative
             var data = string.IsNullOrEmpty(_betaJson) ? "null" : _betaJson;
             var payload = "{\"type\":\"betaState\",\"status\":\"" + status + "\",\"lang\":\"" + lang + "\",\"glass\":" +
                           (_settings.ThemeEnabled ? "true" : "false") + ",\"opacity\":" + _settings.Opacity +
+                          ",\"blur\":" + (_settings.BlurEnabled ? "true" : "false") +
+                          ",\"notifications\":" + (_settings.NotificationsEnabled ? "true" : "false") +
+                          ",\"tray\":" + (_settings.KeepRunningInTray ? "true" : "false") +
+                          ",\"autoUpdate\":" + (_settings.CheckUpdatesAutomatically ? "true" : "false") +
+                          ",\"sound\":" + ThemeHost.Quote(_settings.Sound) +
+                          ",\"wallpaperName\":" + ThemeHost.Quote(_settings.Wallpaper) +
                           ",\"recordApi\":" + (_settings.RecordApiMap ? "true" : "false") +
                           ",\"wallpaper\":" + ThemeHost.Quote(wallpaper) + ",\"data\":" + data + "}";
             try { _betaView.CoreWebView2.PostWebMessageAsJson(payload); }

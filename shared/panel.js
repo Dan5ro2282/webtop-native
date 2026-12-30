@@ -16,7 +16,7 @@
   }
   window.__webtopNativePanelInstalled = true;
   window.addEventListener("keydown", function (event) {
-    if (event.ctrlKey && event.shiftKey && (event.key === "B" || event.key === "b")) {
+    if (event.ctrlKey && event.shiftKey && event.code === "KeyB") {
       event.preventDefault();
       post({ type: "toggleBeta" });
     }

@@ -46,7 +46,7 @@ jobs:
       - name: Install GTK and WebKit
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 xvfb
+          sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 xvfb x11-utils
       - name: Linux smoke
         run: /usr/bin/python3 tests/smoke_linux.py
         env:
