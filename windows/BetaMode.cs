@@ -36,6 +36,16 @@ namespace WebTopNative
             _api.PagePost = PagePostAsync;
         }
 
+        private async System.Threading.Tasks.Task RestoreBetaAsync()
+        {
+            await StartBetaViewAsync();
+            if (_settings.BetaGui)
+            {
+                ApplyBetaVisibility();
+                await RefreshBetaAsync(true);
+            }
+        }
+
         private async System.Threading.Tasks.Task StartBetaViewAsync()
         {
             if (_betaView == null || _environment == null) return;

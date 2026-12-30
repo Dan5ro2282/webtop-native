@@ -335,7 +335,7 @@ namespace WebTopNative
             core.NavigationCompleted += OnNavigationCompleted;
             core.DownloadStarting += (_, e) => { e.Handled = false; };
             core.WebMessageReceived += OnWebMessageReceived;
-            _ = StartBetaViewAsync();
+            _ = RestoreBetaAsync();
             core.DOMContentLoaded += async (_, __) =>
             {
                 await ApplyThemeAsync();

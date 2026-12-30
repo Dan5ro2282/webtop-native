@@ -1046,6 +1046,9 @@ def main() -> int:
     win = WebTopWindow()
     win.connect("destroy", Gtk.main_quit)
     win.show_all()
+    if win.settings.get("betaGui"):
+        win.stack.set_visible_child_name("beta")
+        win._refresh_beta()
     Gtk.main()
     return 0
 

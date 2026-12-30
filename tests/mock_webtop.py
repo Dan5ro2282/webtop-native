@@ -9,7 +9,11 @@ TODAY = "2026-12-30"
 
 RESPONSES = {
     "/server/api/dashboard/CheckToken": {"status": True, "data": True},
-    "/server/api/dashboard/InitDashboard": {"status": True, "data": {"institutionCode": 440123, "childrens": [{"id": "enc-student", "firstName": "Test", "lastName": "Student", "classCode": 8, "classNum": 2, "className": "ח׳2", "studyYear": 2027, "schoolName": "Sample School", "institutionCode": 440123}]}},
+    "/server/api/dashboard/InitDashboard": {"status": True, "data": {"childrens": None, "allowGetHomeWork": True, "allowGetGrades": True, "allowGetPupilDiciplineEvents": True}},
+    "/server/api/PupilCard/GetSettingsList": {"status": True, "data": {"isParent": False, "currentStudyYear": 2027, "children": [{"id": "enc-student", "firstName": "Test", "lastName": "Student", "classCode": 8, "classNum": 2}]}},
+    "/server/api/user/GetBasicData": {"status": True, "data": {"institutionCode": 440123, "class_code": 8, "class_num": 2, "private_name": "Test", "family_name": "Student"}},
+    "/server/api/user/GetInstitutionName": {"status": True, "data": "Sample School"},
+    "/server/api/shotef/ChangesAndMessagesData": {"status": True, "data": {"messages": [], "events": [], "changes": [], "exams": [{"title": "Math exam", "date": "2027-01-04", "textualType": "exam", "rooms": "204"}], "allowToViewThis": True}},
     "/server/api/user/GetMultipleUsersForUser": {"status": True, "data": [{"institutionCode": 440123}]},
     "/server/api/PupilCard/GetPupilLessonsAndHomework": {"status": True, "data": [{"date": TODAY, "dayIndex": 4, "hoursData": [{"hour": 1, "hourName": "08:30-09:15", "scheduale": [{"subject_name": "Math", "teacherPrivateName": "Dana", "teacherLastName": "Cohen", "room": "204", "homeWork": "Page 4"}]}]}]},
     "/server/api/dashboard/GetHomeWork": {"status": True, "data": {"dataTable": [{"lesson": "Algebra", "homeworkData": "Exercises 4-6", "teacher": "Cohen"}]}},

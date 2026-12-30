@@ -169,6 +169,24 @@
   window.__wtnApiLoad = function (reqId, weekIndex) {
     var parse = window.WtnParse;
     var year = parse.schoolYear(new Date());
+
+    function ok(result) { return parse.okResult(result); }
+    function mergeEvents(lists) {
+      var events = [];
+      lists.forEach(function (list) {
+        (list || []).forEach(function (row) {
+          var key = (row.title || "") + "|" + (row.when || "");
+          if (!events.some(function (seen) { return (seen.title || "") + "|" + (seen.when || "") === key; })) events.push(row);
+        });
+      });
+      events.sort(function (a, b) { return String(a.when || "").localeCompare(String(b.when || "")); });
+      return events;
+    }
+    function localDay(date) {
+      var d = date || new Date();
+      return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+    }
+
     return apiPost("/server/api/dashboard/CheckToken", {}).then(function (token) {
       if (token.status === 401 || (token.json && token.json.data === false)) {
         postHost({ type: "apiResult", reqId: reqId, ok: false, expired: true });
@@ -179,103 +197,183 @@
         return;
       }
       return apiPost("/server/api/dashboard/InitDashboard", {}).then(function (dash) {
+        // Parent accounts list their children in InitDashboard (data.childrens).
+        // A student account gets childrens: null there; its own record is in
+        // PupilCard/GetSettingsList (data.children, isParent: false).
         var students = parse.studentsFrom(dataOf(dash));
-        var student = students[0] || window.__wtnApiLoginSnapshot() || {};
-        year = student.studyYear || year;
+        var settingsP = students.length ? Promise.resolve(null) : apiPost("/server/api/PupilCard/GetSettingsList", {});
         var inboxP = apiPost("/server/api/messageBox/GetMessagesInbox", { PageId: 1, LabelId: 0, HasRead: null, SearchQuery: "" });
         var linkedP = apiPost("/server/api/user/GetMultipleUsersForUser", {});
-        return Promise.all([inboxP, linkedP]).then(function (base) {
-          var institution = Number(student.institutionCode || 0) || findInstitution(dataOf(dash), 0) || findInstitution(dataOf(base[1]), 0);
-          var messages = parse.messagesFrom(dataOf(base[0]));
-          function board(monthOffset) {
-            if (!institution) return Promise.resolve({ json: null });
-            var when = new Date();
-            when.setMonth(when.getMonth() + monthOffset, 1);
-            return apiPost("/server/api/shotef/EventsTestsBoard", {
-              institutionCode: institution,
-              selectedDate: when.toISOString().slice(0, 19),
-              selectedView: 3,
-              loadFilters: true,
-              studyYear: year
-            });
-          }
-          if (!student.id) {
-            return Promise.all([board(0), board(1)]).then(function (boards) {
-              postHost({
-                type: "apiResult", reqId: reqId, ok: true,
-                data: {
-                  student: student, schedule: [], todaySchedule: [], homework: [],
-                  messages: messages, messagesOk: true, grades: [], attendance: [],
-                  events: parse.eventsFrom(dataOf(boards[0])).concat(parse.eventsFrom(dataOf(boards[1]))),
-                  eventsOk: !!institution, scheduleOk: false
+        return Promise.all([settingsP, inboxP, linkedP]).then(function (base) {
+          var settings = base[0] ? dataOf(base[0]) : null;
+          if (!students.length && settings) students = parse.studentsFrom(settings);
+          var student = students[0] || window.__wtnApiLoginSnapshot() || {};
+          if (settings && settings.currentStudyYear) year = Number(settings.currentStudyYear) || year;
+          year = student.studyYear || year;
+          var messages = parse.messagesFrom(dataOf(base[1]));
+          var messagesOk = ok(base[1]);
+          var institution = Number(student.institutionCode || 0) || findInstitution(dataOf(dash), 0) || findInstitution(dataOf(base[2]), 0);
+
+          var basicP = student.id && !institution
+            ? apiPost("/server/api/user/GetBasicData", { id: student.id, param1: String(year) })
+            : Promise.resolve(null);
+          var schoolP = student.school ? Promise.resolve(null) : apiPost("/server/api/user/GetInstitutionName", {});
+
+          return Promise.all([basicP, schoolP]).then(function (extra) {
+            var basic = extra[0] ? dataOf(extra[0]) : null;
+            if (basic && typeof basic === "object") {
+              institution = institution || Number(basic.institutionCode || 0);
+              if (!student.classCode && basic.class_code) student.classCode = Number(basic.class_code);
+              if (!student.classNum && basic.class_num) student.classNum = Number(basic.class_num);
+            }
+            var schoolName = extra[1] ? dataOf(extra[1]) : null;
+            if (!student.school && typeof schoolName === "string") student.school = schoolName;
+            student.institutionCode = institution || 0;
+            if (!student.studyYear) student.studyYear = year;
+            if (!student.classLabel && student.classCode) student.classLabel = parse.classLabelOf(student.classCode, student.classNum || student.classNumber);
+            if (!student.name) student.name = ((student.firstName || "") + " " + (student.lastName || "")).trim();
+
+            function board(monthOffset) {
+              if (!institution) return Promise.resolve({ json: null });
+              var when = new Date();
+              when.setMonth(when.getMonth() + monthOffset, 1);
+              return apiPost("/server/api/shotef/EventsTestsBoard", {
+                institutionCode: institution,
+                selectedDate: when.toISOString().slice(0, 19),
+                selectedView: 3,
+                loadFilters: true,
+                studyYear: year
+              });
+            }
+            function changes() {
+              if (!institution || !student.classCode) return Promise.resolve({ json: null });
+              // startWeek: true is what the site's own schedule page sends.
+              return apiPost("/server/api/shotef/ChangesAndMessagesData", {
+                institutionCode: institution,
+                selectedValue: student.classCode + "|" + (student.classNum || student.classNumber || 0),
+                typeView: 1,
+                todayOnly: false,
+                startWeek: true
+              });
+            }
+            function eventsFrom(boards, change) {
+              var lists = [];
+              var boardOk = false;
+              boards.forEach(function (b) {
+                var data = dataOf(b);
+                if (ok(b) && parse.boardAvailable(data)) {
+                  boardOk = true;
+                  lists.push(parse.eventsFrom(data));
                 }
               });
-            });
-          }
-          var classNum = student.classNum || student.classNumber || 0;
-          return Promise.all([
-            apiPost("/server/api/PupilCard/GetPupilLessonsAndHomework", card(student, year, weekIndex, 11)),
-            apiPost("/server/api/PupilCard/GetPupilLessonsAndHomework", card(student, year, 0, 11)),
-            apiPost("/server/api/dashboard/GetHomeWork", { id: student.id, ClassCode: student.classCode, ClassNumber: classNum }),
-            apiPost("/server/api/PupilCard/GetPupilGrades", card(student, year, 0, 6)),
-            apiPost("/server/api/PupilCard/GetPupilDiciplineEvents", card(student, year, 0, 4)),
-            board(0),
-            board(1)
-          ]).then(function (parts) {
-            var schedule = parse.lessonsFrom(dataOf(parts[0]));
-            var today = parse.lessonsFrom(dataOf(parts[1]));
-            var homework = parse.homeworkFrom(dataOf(parts[2]));
-            var grades = parse.gradesFrom(dataOf(parts[3]));
-            var attendance = parse.disciplineFrom(dataOf(parts[4]));
-            var events = [];
-            parse.eventsFrom(dataOf(parts[5])).concat(parse.eventsFrom(dataOf(parts[6]))).forEach(function (row) {
-              var key = (row.title || "") + "|" + (row.when || "");
-              if (!events.some(function (seen) { return (seen.title || "") + "|" + (seen.when || "") === key; })) events.push(row);
-            });
-            var retries = [];
-            if (!schedule.length) retries.push(apiPost("/server/api/PupilCard/GetPupilScheduale", card(student, year, weekIndex, 10)).then(function (res) { schedule = parse.lessonsFrom(dataOf(res)); }));
-            if (!today.length) retries.push(apiPost("/server/api/dashboard/ShotefSchedualeDataForToday", { id: student.id, ClassCode: student.classCode, ClassNumber: classNum }).then(function (res) { today = parse.lessonsFrom(dataOf(res)); }));
-            if (!grades.length) retries.push(apiPost("/server/api/PupilCard/GetPupilGrades", card(student, year, 0, 10)).then(function (res) {
-              grades = parse.gradesFrom(dataOf(res));
-              if (grades.length) return null;
-              return apiPost("/server/api/dashboard/GetGrades", { id: student.id, ClassCode: student.classCode }).then(function (dashGrades) { grades = parse.gradesFrom(dataOf(dashGrades)); });
-            }));
-            if (!attendance.length) retries.push(apiPost("/server/api/PupilCard/GetPupilDiciplineEvents", card(student, year, 0, 10)).then(function (res) {
-              attendance = parse.disciplineFrom(dataOf(res));
-              if (attendance.length) return null;
-              return apiPost("/server/api/dashboard/GetPupilDiciplineEvents", { id: student.id, ClassCode: student.classCode }).then(function (dashAtt) { attendance = parse.disciplineFrom(dataOf(dashAtt)); });
-            }));
-            return Promise.all(retries).then(function () {
-              if (!today.length && institution) {
-                return apiPost("/server/api/dashboard/WeeklySchedualeForToday", {
-                  InstitutionCode: institution, SelectedDate: new Date().toISOString().slice(0, 19), View: "daily",
-                  spaceId: 0, language: "he", item: "", ClassNum: classNum, ClassCode: student.classCode, ChildId: student.id, year: year
-                }).then(function (res) { today = parse.lessonsFrom(dataOf(res)); });
-              }
-            }).then(function () {
-              var iso = new Date().toISOString().slice(0, 10);
+              var changesOk = ok(change) && !(dataOf(change) && dataOf(change).allowToViewThis === false);
+              if (changesOk) lists.push(parse.changesEventsFrom(dataOf(change)));
+              return { events: mergeEvents(lists), eventsOk: boardOk || changesOk };
+            }
+
+            if (!student.id) {
+              return Promise.all([board(0), board(1), changes()]).then(function (parts) {
+                var ev = eventsFrom([parts[0], parts[1]], parts[2]);
+                postHost({
+                  type: "apiResult", reqId: reqId, ok: true,
+                  data: {
+                    student: student, schedule: [], todaySchedule: [], homework: [],
+                    messages: messages, messagesOk: messagesOk, grades: [], attendance: [],
+                    events: ev.events, eventsOk: ev.eventsOk,
+                    scheduleOk: false, homeworkOk: false, gradesOk: false, attendanceOk: false
+                  }
+                });
+              });
+            }
+
+            var classNum = student.classNum || student.classNumber || 0;
+            var pupil = { id: student.id, ClassCode: student.classCode, ClassNumber: classNum };
+            return Promise.all([
+              apiPost("/server/api/PupilCard/GetPupilLessonsAndHomework", card(student, year, weekIndex, 11)),
+              apiPost("/server/api/dashboard/GetHomeWork", pupil),
+              apiPost("/server/api/PupilCard/GetPupilGrades", card(student, year, 0, 6)),
+              apiPost("/server/api/dashboard/GetPupilDiciplineEvents", { id: student.id, ClassCode: student.classCode }),
+              board(0),
+              board(1),
+              changes(),
+              weekIndex ? apiPost("/server/api/PupilCard/GetPupilLessonsAndHomework", card(student, year, 0, 11)) : Promise.resolve(null)
+            ]).then(function (parts) {
+              var weekRes = parts[0];
+              var currentWeekRes = weekIndex ? parts[7] : parts[0];
+              var hwRes = parts[1];
+              var gradesRes = parts[2];
+              var discRes = parts[3];
+
+              var schedule = parse.lessonsFrom(dataOf(weekRes));
+              var scheduleOk = ok(weekRes) && Array.isArray(dataOf(weekRes));
+              var currentWeek = parse.lessonsFrom(dataOf(currentWeekRes));
+              var iso = localDay();
               var dayIndex = new Date().getDay() + 1;
-              today = today.filter(function (row) { return (row.date && row.date.slice(0, 10) === iso) || (!row.date && Number(row.dayIndex) === dayIndex); });
-              postHost({
-                type: "apiResult", reqId: reqId, ok: true,
-                data: {
-                  student: student,
-                  updated: new Date().toISOString(),
-                  weekIndex: weekIndex || 0,
-                  schedule: schedule,
-                  todaySchedule: today,
-                  scheduleOk: schedule.length > 0 || today.length > 0,
-                  homework: homework,
-                  homeworkOk: true,
-                  messages: messages,
-                  messagesOk: true,
-                  grades: grades,
-                  gradesOk: grades.length > 0,
-                  events: events,
-                  eventsOk: !!institution,
-                  attendance: attendance,
-                  attendanceOk: true
-                }
+              var today = currentWeek.filter(function (row) { return (row.date && row.date.slice(0, 10) === iso) || (!row.date && Number(row.dayIndex) === dayIndex); });
+
+              var homework = parse.homeworkFrom(dataOf(hwRes));
+              parse.homeworkFromLessons(dataOf(currentWeekRes)).concat(weekIndex ? parse.homeworkFromLessons(dataOf(weekRes)) : []).forEach(function (row) {
+                if (!homework.some(function (seen) { return seen.subject === row.subject && seen.text === row.text; })) homework.push(row);
+              });
+              homework.sort(function (a, b) { return String(a.due || "").localeCompare(String(b.due || "")); });
+              var homeworkOk = ok(hwRes) || (ok(currentWeekRes) && Array.isArray(dataOf(currentWeekRes)));
+
+              var grades = parse.gradesFrom(dataOf(gradesRes));
+              var gradesOk = ok(gradesRes);
+
+              var attendance = parse.disciplineFrom(dataOf(discRes));
+              var attendanceOk = ok(discRes) && !(dataOf(discRes) && dataOf(discRes).allowToViewThis === false);
+
+              var ev = eventsFrom([parts[4], parts[5]], parts[6]);
+
+              var retries = [];
+              if (!scheduleOk) {
+                retries.push(apiPost("/server/api/PupilCard/GetPupilScheduale", card(student, year, weekIndex, 10)).then(function (res) {
+                  if (ok(res) && Array.isArray(dataOf(res))) { schedule = parse.lessonsFrom(dataOf(res)); scheduleOk = true; }
+                }));
+              }
+              if (!today.length && !(ok(currentWeekRes) && Array.isArray(dataOf(currentWeekRes)))) {
+                retries.push(apiPost("/server/api/dashboard/ShotefSchedualeDataForToday", pupil).then(function (res) {
+                  if (!ok(res)) return;
+                  today = parse.lessonsFrom(dataOf(res)).filter(function (row) { return (row.date && row.date.slice(0, 10) === iso) || (!row.date && Number(row.dayIndex) === dayIndex); });
+                  if (!scheduleOk && !weekIndex) { schedule = parse.lessonsFrom(dataOf(res)); scheduleOk = true; }
+                }));
+              }
+              if (!gradesOk) {
+                retries.push(apiPost("/server/api/dashboard/GetGrades", { id: student.id, ClassCode: student.classCode }).then(function (res) {
+                  if (ok(res)) { grades = parse.gradesFrom(dataOf(res)); gradesOk = !(dataOf(res) && dataOf(res).allowToViewThis === false); }
+                }));
+              }
+              if (!attendanceOk) {
+                retries.push(apiPost("/server/api/PupilCard/GetPupilDiciplineEvents", card(student, year, 0, 4)).then(function (res) {
+                  if (ok(res)) { attendance = parse.disciplineFrom(dataOf(res)); attendanceOk = true; }
+                }));
+              }
+
+              return Promise.all(retries).then(function () {
+                postHost({
+                  type: "apiResult",
+                  reqId: reqId,
+                  ok: true,
+                  data: {
+                    student: student,
+                    updated: new Date().toISOString(),
+                    weekIndex: weekIndex || 0,
+                    schedule: schedule,
+                    todaySchedule: today,
+                    scheduleOk: scheduleOk,
+                    homework: homework,
+                    homeworkOk: homeworkOk,
+                    messages: messages,
+                    messagesOk: messagesOk,
+                    grades: grades,
+                    gradesOk: gradesOk,
+                    events: ev.events,
+                    eventsOk: ev.eventsOk,
+                    attendance: attendance,
+                    attendanceOk: attendanceOk
+                  }
+                });
               });
             });
           });
@@ -294,7 +392,7 @@
     }).then(function (result) {
       var data = dataOf(result) || {};
       var message = data.messageData || data;
-      var body = String(message.messageContent || "").replace(/<[^>]+>/g, " ");
+      var body = String(message.messageContent || "").replace(/\\"/g, "\"").replace(/&quot;/g, "\"").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/<[^>]+>/g, " ");
       postHost({ type: "messageBody", id: messageId, subject: message.subject || "", body: body });
     });
   };

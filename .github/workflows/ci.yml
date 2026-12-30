@@ -32,6 +32,7 @@ jobs:
           python tests/panel_spa.py
           python tests/panel_material.py
           node tests/api_parse.mjs
+          node tests/student_account.mjs
           python tests/beta_ui.py
           python tests/api_bridge.py
 

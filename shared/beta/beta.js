@@ -1,8 +1,8 @@
 (function () {
   var I18N = {
-    ru: { home: "Главная", schedule: "Расписание", homework: "Домашние задания", messages: "Сообщения", grades: "Оценки", events: "События", attendance: "Посещаемость", today: "Расписание на сегодня", classic: "Обычный WebTop", beta: "Бета нового вида", loading: "Загрузка…", empty: "Пока пусто", error: "Не удалось загрузить", openClassic: "Открыть в обычном WebTop", settings: "Настройки", refresh: "Обновить", updated: "Обновлено", prev: "Предыдущая неделя", next: "Следующая неделя", login: "Сначала войдите в WebTop", record: "Записывать карту API", saveMap: "Сохранить карту API", glass: "Стекло", custom: "Своё изображение", chooseImage: "Выбрать изображение", blur: "Размытие", notifications: "Уведомления", preview: "Прослушать", testNotify: "Проверить уведомление", tray: "Оставлять в трее", autoUpdate: "Проверять обновления автоматически", checkUpdates: "Проверить обновления", copyLog: "Скопировать журнал" },
-    en: { home: "Home", schedule: "Schedule", homework: "Homework", messages: "Messages", grades: "Grades", events: "Events", attendance: "Attendance", today: "Today's schedule", classic: "Classic WebTop", beta: "New GUI beta", loading: "Loading…", empty: "Nothing here yet", error: "Could not load", openClassic: "Open in classic WebTop", settings: "Settings", refresh: "Refresh", updated: "Updated", prev: "Previous week", next: "Next week", login: "Sign in to WebTop first", record: "Record API map", saveMap: "Save API map", glass: "Glass", custom: "Custom image", chooseImage: "Choose image", blur: "Blur", notifications: "Notifications", preview: "Preview sound", testNotify: "Test notification", tray: "Keep running in tray", autoUpdate: "Check for updates automatically", checkUpdates: "Check for updates", copyLog: "Copy debug log" },
-    he: { home: "ראשי", schedule: "מערכת", homework: "שיעורי בית", messages: "הודעות", grades: "ציונים", events: "אירועים", attendance: "נוכחות", today: "מערכת להיום", classic: "WebTop רגיל", beta: "בטא של התצוגה החדשה", loading: "טוען…", empty: "אין עדיין נתונים", error: "הטעינה נכשלה", openClassic: "פתיחה ב-WebTop הרגיל", settings: "הגדרות", refresh: "רענון", updated: "עודכן", prev: "שבוע קודם", next: "שבוע הבא", login: "קודם יש להיכנס ל-WebTop", record: "הקלטת מפת API", saveMap: "שמירת מפת API", glass: "זכוכית", custom: "תמונה מותאמת", chooseImage: "בחירת תמונה", blur: "טשטוש", notifications: "התראות", preview: "השמעה", testNotify: "בדיקת התראה", tray: "השאר במגש", autoUpdate: "בדיקת עדכונים אוטומטית", checkUpdates: "בדיקת עדכונים", copyLog: "העתקת יומן" }
+    ru: { home: "Главная", schedule: "Расписание", homework: "Домашние задания", messages: "Сообщения", grades: "Оценки", events: "События", attendance: "Посещаемость", today: "Расписание на сегодня", classic: "Обычный WebTop", beta: "Бета нового вида", loading: "Загрузка…", empty: "Пока пусто", error: "Не удалось загрузить", openClassic: "Открыть в обычном WebTop", settings: "Настройки", refresh: "Обновить", updated: "Обновлено", prev: "Предыдущая неделя", next: "Следующая неделя", login: "Сначала войдите в WebTop", record: "Записывать карту API", saveMap: "Сохранить карту API", glass: "Стекло", opacity: "Прозрачность", custom: "Своё изображение", chooseImage: "Выбрать изображение", blur: "Размытие", notifications: "Уведомления", preview: "Прослушать", testNotify: "Проверить уведомление", tray: "Оставлять в трее", autoUpdate: "Проверять обновления автоматически", checkUpdates: "Проверить обновления", copyLog: "Скопировать журнал" },
+    en: { home: "Home", schedule: "Schedule", homework: "Homework", messages: "Messages", grades: "Grades", events: "Events", attendance: "Attendance", today: "Today's schedule", classic: "Classic WebTop", beta: "New GUI beta", loading: "Loading…", empty: "Nothing here yet", error: "Could not load", openClassic: "Open in classic WebTop", settings: "Settings", refresh: "Refresh", updated: "Updated", prev: "Previous week", next: "Next week", login: "Sign in to WebTop first", record: "Record API map", saveMap: "Save API map", glass: "Glass", opacity: "Opacity", custom: "Custom image", chooseImage: "Choose image", blur: "Blur", notifications: "Notifications", preview: "Preview sound", testNotify: "Test notification", tray: "Keep running in tray", autoUpdate: "Check for updates automatically", checkUpdates: "Check for updates", copyLog: "Copy debug log" },
+    he: { home: "ראשי", schedule: "מערכת", homework: "שיעורי בית", messages: "הודעות", grades: "ציונים", events: "אירועים", attendance: "נוכחות", today: "מערכת להיום", classic: "WebTop רגיל", beta: "בטא של התצוגה החדשה", loading: "טוען…", empty: "אין עדיין נתונים", error: "הטעינה נכשלה", openClassic: "פתיחה ב-WebTop הרגיל", settings: "הגדרות", refresh: "רענון", updated: "עודכן", prev: "שבוע קודם", next: "שבוע הבא", login: "קודם יש להיכנס ל-WebTop", record: "הקלטת מפת API", saveMap: "שמירת מפת API", glass: "זכוכית", opacity: "שקיפות", custom: "תמונה מותאמת", chooseImage: "בחירת תמונה", blur: "טשטוש", notifications: "התראות", preview: "השמעה", testNotify: "בדיקת התראה", tray: "השאר במגש", autoUpdate: "בדיקת עדכונים אוטומטית", checkUpdates: "בדיקת עדכונים", copyLog: "העתקת יומן" }
   };
   var days = { ru: ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri"], he: ["א", "ב", "ג", "ד", "ה", "ו"] };
   var state = { lang: "ru", view: "home", data: null, status: "loading", glass: false, wallpaper: "", opacity: 55, message: null };
@@ -196,10 +196,25 @@
       return;
     }
     if (state.view === "home") renderHome(main, data);
-    else if (state.view === "schedule") renderSchedule(main, data);
+    else if (state.view === "schedule") {
+      var scheduleProblem = sectionState(data.scheduleOk);
+      if (scheduleProblem) {
+        var scheduleBox = el("div");
+        scheduleBox.appendChild(el("div", "meta", scheduleProblem));
+        scheduleBox.appendChild(openClassic());
+        main.appendChild(card(t("schedule"), "", scheduleBox));
+      } else renderSchedule(main, data);
+    }
     else if (state.view === "grades") {
       var groups = {};
       (data.grades || []).forEach(function (row) { (groups[row.subject] = groups[row.subject] || []).push(row); });
+      var gradesProblem = sectionState(data.gradesOk);
+      if (gradesProblem || !Object.keys(groups).length) {
+        var gradesBox = el("div");
+        gradesBox.appendChild(el("div", "meta", gradesProblem || t("empty")));
+        if (gradesProblem) gradesBox.appendChild(openClassic());
+        main.appendChild(card(t("grades"), "", gradesBox));
+      }
       Object.keys(groups).forEach(function (subject) {
         var body = el("div");
         groups[subject].forEach(function (row) {
@@ -213,6 +228,9 @@
     } else {
       var key = state.view === "attendance" ? "attendance" : state.view;
       var body = el("div");
+      var listProblem = sectionState(data[key + "Ok"]);
+      if (listProblem) { body.appendChild(el("div", "meta", listProblem)); body.appendChild(openClassic()); }
+      else if (!(data[key] || []).length && key !== "messages") body.appendChild(el("div", "meta", t("empty")));
       (data[key] || []).forEach(function (row) {
         var item = el("div", "hw");
         item.appendChild(el("div", "", row.subject || row.title || row.text || ""));
@@ -283,13 +301,17 @@
     image.type = "button";
     image.addEventListener("click", function () { post({ type: "chooseImage" }); });
     panel.appendChild(image);
+    var opacityLabel = el("label", "field");
+    opacityLabel.appendChild(document.createTextNode(t("opacity")));
     var opacity = document.createElement("input");
     opacity.type = "range";
     opacity.min = "30";
     opacity.max = "90";
     opacity.value = String(state.opacity || 55);
+    opacity.setAttribute("aria-label", t("opacity"));
     opacity.addEventListener("change", function () { sendSettings({ opacity: Number(opacity.value) }); });
-    panel.appendChild(opacity);
+    opacityLabel.appendChild(opacity);
+    panel.appendChild(opacityLabel);
     toggleRow(panel, t("blur"), state.blur, function (on) { sendSettings({ blurEnabled: on }); });
     toggleRow(panel, t("notifications"), state.notifications, function (on) { sendSettings({ notificationsEnabled: on }); });
     var sound = document.createElement("select");

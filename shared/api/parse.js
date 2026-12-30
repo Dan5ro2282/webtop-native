@@ -1,5 +1,10 @@
 (function (root) {
-  function text(value) { return value == null ? "" : String(value); }
+  function text(value) {
+    var raw = value == null ? "" : String(value);
+    raw = raw.replace(/\\"/g, "\"").replace(/\\n/g, "\n").replace(/\\\\/g, "\\");
+    raw = raw.replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ");
+    return raw;
+  }
   function pick(obj, names) {
     if (!obj || typeof obj !== "object") return "";
     for (var i = 0; i < names.length; i++) {
@@ -21,6 +26,71 @@
     }
     return [];
   }
+
+  var HEB_GRADES = { 1: "א", 2: "ב", 3: "ג", 4: "ד", 5: "ה", 6: "ו", 7: "ז", 8: "ח", 9: "ט", 10: "י", 11: "יא", 12: "יב", 13: "יג", 14: "יד" };
+  function classLabelOf(classCode, classNum) {
+    var code = Number(classCode || 0);
+    var num = Number(classNum || 0);
+    if (!code) return "";
+    var grade = HEB_GRADES[code] || String(code);
+    return num ? grade + "' " + num : grade;
+  }
+  // Did the server answer this request with data (status !== false)?
+  function okResult(result) {
+    if (!result || !result.json || typeof result.json !== "object") return false;
+    if (result.status && (result.status < 200 || result.status >= 300)) return false;
+    if (result.json.status === false) return false;
+    return result.json.data !== undefined && result.json.data !== null;
+  }
+  function homeworkFromLessons(days) {
+    var out = [];
+    if (days && !Array.isArray(days) && typeof days === "object") days = days.scheduale || days.schedule;
+    if (!Array.isArray(days)) return out;
+    days.forEach(function (day) {
+      if (!day || typeof day !== "object") return;
+      (Array.isArray(day.hoursData) ? day.hoursData : []).forEach(function (hour) {
+        var entries = (hour && (hour.scheduale || hour.schedule)) || [];
+        if (!Array.isArray(entries)) return;
+        entries.forEach(function (entry) {
+          if (!entry || typeof entry !== "object") return;
+          var hw = text(entry.homeWork || entry.homework || "").trim();
+          if (!hw) return;
+          var subject = text(pick(entry, ["subject_name", "subjectName", "subject"]));
+          var due = text(entry.homeworkDue || day.date).slice(0, 10);
+          var key = subject + "|" + hw;
+          if (out.some(function (seen) { return seen.subject + "|" + seen.text === key; })) return;
+          out.push({ subject: subject, text: hw, due: due, teacher: text(entry.teacher || "") });
+        });
+      });
+    });
+    return out;
+  }
+  // shotef/ChangesAndMessagesData: exams, events and messages for the class.
+  function changesEventsFrom(data) {
+    if (!data || typeof data !== "object") return [];
+    var out = [];
+    function add(rows, kind) {
+      if (!Array.isArray(rows)) return;
+      rows.forEach(function (row) {
+        if (!row || typeof row !== "object") return;
+        var title = text(pick(row, ["title", "subject", "name", "content"]));
+        if (!title) return;
+        out.push({
+          title: title,
+          when: text(pick(row, ["date", "from_date", "examDate", "eventDate", "startDate"])).slice(0, 10),
+          kind: text(row.textualType || row.type || kind),
+          room: text(row.rooms || row.roomName || "")
+        });
+      });
+    }
+    add(data.exams, "exam");
+    add(data.events, "event");
+    return out;
+  }
+  function boardAvailable(board) {
+    if (!board || typeof board !== "object") return false;
+    return ["exams", "events", "vactications", "vacations", "hours"].some(function (key) { return board[key] != null; });
+  }
   function schoolYear(date) {
     var now = date || new Date();
     return now.getMonth() + 1 >= 8 ? now.getFullYear() + 1 : now.getFullYear();
@@ -36,7 +106,7 @@
         name: text(pick(row, ["studentName", "fullName", "name"])) || (first + " " + last).trim(),
         classCode: Number(pick(row, ["classCode", "ClassCode"]) || 0),
         classNum: Number(pick(row, ["classNum", "classNumber", "ClassNumber"]) || 0),
-        classLabel: text(pick(row, ["className", "ClassName"])),
+        classLabel: text(pick(row, ["className", "ClassName"])) || classLabelOf(pick(row, ["classCode", "ClassCode"]), pick(row, ["classNum", "classNumber", "ClassNumber"])),
         studyYear: Number(pick(row, ["studyYear", "StudyYear"]) || 0),
         school: text(pick(row, ["schoolName", "SchoolName"])),
         institutionCode: Number(pick(row, ["institutionCode", "InstitutionCode"]) || 0)
@@ -45,6 +115,9 @@
   }
   function lessonsFrom(days) {
     var out = [];
+    if (days && !Array.isArray(days) && typeof days === "object") {
+      days = Array.isArray(days.scheduale) ? days.scheduale : (Array.isArray(days.schedule) ? days.schedule : days);
+    }
     if (!Array.isArray(days)) return out;
     days.forEach(function (day) {
       if (!day || typeof day !== "object") return;
@@ -156,6 +229,11 @@
     gradesFrom: gradesFrom,
     eventsFrom: eventsFrom,
     disciplineFrom: disciplineFrom,
+    homeworkFromLessons: homeworkFromLessons,
+    changesEventsFrom: changesEventsFrom,
+    boardAvailable: boardAvailable,
+    okResult: okResult,
+    classLabelOf: classLabelOf,
     keyPaths: keyPaths
   };
   root.WtnParse = api;
