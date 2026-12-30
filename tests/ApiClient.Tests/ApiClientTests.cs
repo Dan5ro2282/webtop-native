@@ -16,6 +16,7 @@ namespace ApiClient.Tests
             var listener = new HttpListener();
             listener.Prefixes.Add("http://127.0.0.1:18765/");
             listener.Start();
+            Environment.SetEnvironmentVariable("WEBTOP_NATIVE_TEST", "1");
             Environment.SetEnvironmentVariable("WEBTOP_NATIVE_API", "http://127.0.0.1:18765");
             string? agent = null;
             string? accept = null;
