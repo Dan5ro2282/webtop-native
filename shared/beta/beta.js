@@ -1,14 +1,13 @@
 (function () {
   var I18N = {
-    ru: { home: "Главная", schedule: "Расписание", homework: "Домашние задания", messages: "Сообщения", grades: "Оценки", events: "События", today: "Расписание на сегодня", classic: "Обычный WebTop", beta: "New GUI beta test", loading: "Загрузка…", empty: "Пока пусто", error: "Не удалось загрузить", openClassic: "Открыть в обычном WebTop", settings: "Настройки", gui: "Вид", language: "Язык" },
-    en: { home: "Home", schedule: "Schedule", homework: "Homework", messages: "Messages", grades: "Grades", events: "Events", today: "Today's schedule", classic: "Classic WebTop", beta: "New GUI beta test", loading: "Loading…", empty: "Nothing here yet", error: "Could not load", openClassic: "Open in classic WebTop", settings: "Settings", gui: "View", language: "Language" },
-    he: { home: "ראשי", schedule: "מערכת", homework: "שיעורי בית", messages: "הודעות", grades: "ציונים", events: "אירועים", today: "מערכת להיום", classic: "WebTop רגיל", beta: "New GUI beta test", loading: "טוען…", empty: "אין עדיין נתונים", error: "הטעינה נכשלה", openClassic: "פתיחה ב-WebTop הרגיל", settings: "הגדרות", gui: "תצוגה", language: "שפה" }
+    ru: { home: "Главная", schedule: "Расписание", homework: "Домашние задания", messages: "Сообщения", grades: "Оценки", events: "События", attendance: "Посещаемость", today: "Расписание на сегодня", classic: "Обычный WebTop", beta: "Бета нового вида", loading: "Загрузка…", empty: "Пока пусто", error: "Не удалось загрузить", openClassic: "Открыть в обычном WebTop", settings: "Настройки", refresh: "Обновить", updated: "Обновлено", prev: "Предыдущая неделя", next: "Следующая неделя", login: "Сначала войдите в WebTop", record: "Записывать карту API", saveMap: "Сохранить карту API" },
+    en: { home: "Home", schedule: "Schedule", homework: "Homework", messages: "Messages", grades: "Grades", events: "Events", attendance: "Attendance", today: "Today's schedule", classic: "Classic WebTop", beta: "New GUI beta", loading: "Loading…", empty: "Nothing here yet", error: "Could not load", openClassic: "Open in classic WebTop", settings: "Settings", refresh: "Refresh", updated: "Updated", prev: "Previous week", next: "Next week", login: "Sign in to WebTop first", record: "Record API map", saveMap: "Save API map" },
+    he: { home: "ראשי", schedule: "מערכת", homework: "שיעורי בית", messages: "הודעות", grades: "ציונים", events: "אירועים", attendance: "נוכחות", today: "מערכת להיום", classic: "WebTop רגיל", beta: "בטא של התצוגה החדשה", loading: "טוען…", empty: "אין עדיין נתונים", error: "הטעינה נכשלה", openClassic: "פתיחה ב-WebTop הרגיל", settings: "הגדרות", refresh: "רענון", updated: "עודכן", prev: "שבוע קודם", next: "שבוע הבא", login: "קודם יש להיכנס ל-WebTop", record: "הקלטת מפת API", saveMap: "שמירת מפת API" }
   };
-
-  var state = { lang: "ru", view: "home", data: null, status: "loading", glass: false, wallpaper: "" };
+  var days = { ru: ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri"], he: ["א", "ב", "ג", "ד", "ה", "ו"] };
+  var state = { lang: "ru", view: "home", data: null, status: "loading", glass: false, wallpaper: "", opacity: 55, message: null };
   var params = new URLSearchParams(location.search);
   if (params.get("lang") && I18N[params.get("lang")]) state.lang = params.get("lang");
-  if (params.get("glass") === "1") state.glass = true;
 
   function t(key) { return (I18N[state.lang] || I18N.en)[key] || key; }
   function post(message) {
@@ -21,62 +20,143 @@
     if (text) { node.textContent = text; node.setAttribute("dir", "auto"); }
     return node;
   }
+  function fmt(value) {
+    if (!value) return "";
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return value;
+    return date.toLocaleDateString(state.lang === "he" ? "he-IL" : state.lang === "ru" ? "ru-RU" : "en-GB");
+  }
+  function todayLessons(rows) {
+    var now = new Date();
+    var iso = now.toISOString().slice(0, 10);
+    var index = now.getDay() + 1;
+    return (rows || []).filter(function (row) { return (row.date && row.date.slice(0, 10) === iso) || (!row.date && row.dayIndex === index); });
+  }
 
   function applyChrome() {
     document.documentElement.lang = state.lang;
     document.documentElement.dir = state.lang === "he" ? "rtl" : "ltr";
     document.getElementById("betaBadge").textContent = t("beta");
     document.getElementById("classicBtn").textContent = t("classic");
-    document.getElementById("viewport").classList.toggle("glass", state.glass);
-    if (state.wallpaper) document.getElementById("viewport").style.backgroundImage = "url(" + JSON.stringify(state.wallpaper) + ")";
+    document.getElementById("refreshBtn").textContent = t("refresh");
+    var view = document.getElementById("viewport");
+    view.classList.toggle("glass", state.glass);
+    view.style.backgroundImage = state.wallpaper ? "url(" + JSON.stringify(state.wallpaper) + ")" : "";
+    var alpha = Math.max(0.55, Math.min(0.92, (state.opacity || 55) / 100 + 0.2));
+    document.querySelectorAll(".wt-card, .day, .wt-header, .wt-sidebar").forEach(function (node) {
+      if (state.glass) node.style.background = "rgba(255,255,255," + alpha + ")";
+      else node.style.background = "";
+    });
   }
 
   function nav() {
     var box = document.getElementById("nav");
     box.textContent = "";
-    [["home", "home"], ["schedule", "schedule"], ["homework", "homework"], ["messages", "messages"], ["grades", "grades"], ["events", "events"]].forEach(function (pair) {
-      var btn = el("button", "wt-nav-item" + (state.view === pair[0] ? " active" : ""), t(pair[1]));
+    ["home", "schedule", "homework", "messages", "grades", "events", "attendance"].forEach(function (name) {
+      var btn = el("button", "wt-nav-item" + (state.view === name ? " active" : ""), t(name));
       btn.type = "button";
-      btn.addEventListener("click", function () { state.view = pair[0]; render(); });
-      if (pair[0] === "messages" && state.data && state.data.messages) {
-        var unread = state.data.messages.filter(function (m) { return m.unread; }).length;
-        if (unread) btn.appendChild(el("span", "wt-nav-count", String(unread)));
-      }
+      btn.addEventListener("click", function () { state.view = name; state.message = null; render(); });
       box.appendChild(btn);
     });
   }
 
-  function card(title, rows, kind) {
+  function sectionState(ok) {
+    if (state.status === "loading") return t("loading");
+    if (state.status === "login") return t("login");
+    if (state.status === "error" || ok === false) return t("error");
+    return "";
+  }
+
+  function card(title, meta, body) {
     var box = el("section", "wt-card");
-    box.appendChild(el("div", "wt-card-title", title));
-    if (state.status === "loading") { box.appendChild(el("div", "muted", t("loading"))); return box; }
-    if (state.status === "error") {
-      box.appendChild(el("div", "muted", t("error")));
-      var open = el("button", "classic-btn", t("openClassic"));
-      open.type = "button";
-      open.addEventListener("click", function () { post({ type: "classic" }); });
-      box.appendChild(open);
-      return box;
-    }
-    if (!rows || !rows.length) { box.appendChild(el("div", "muted", t("empty"))); return box; }
-    rows.slice(0, 8).forEach(function (row) {
-      if (kind === "messages") {
-        var msg = el("div", "wt-msg");
-        msg.appendChild(el("div", "wt-msg-from", row.from || ""));
-        msg.appendChild(el("div", "wt-msg-text", row.subject || ""));
-        msg.addEventListener("click", function () { post({ type: "readMessage", id: row.id }); });
-        box.appendChild(msg);
-      } else {
-        var line = el("div", "wt-row");
-        var left = el("div");
-        if (row.time) left.appendChild(el("span", "wt-time", row.time));
-        left.appendChild(el("span", "", row.subject || row.title || row.text || ""));
-        line.appendChild(left);
-        line.appendChild(el("span", "wt-room", row.room || row.due || row.grade || row.when || ""));
-        box.appendChild(line);
-      }
-    });
+    var head = el("div", "wt-card-title");
+    head.appendChild(el("span", "", title));
+    head.appendChild(el("span", "", meta || ""));
+    box.appendChild(head);
+    box.appendChild(body);
     return box;
+  }
+
+  function openClassic() {
+    var btn = el("button", "classic-btn", t("openClassic"));
+    btn.type = "button";
+    btn.addEventListener("click", function () { post({ type: "classic" }); });
+    return btn;
+  }
+
+  function lessonNode(row) {
+    var node = el("div", "lesson" + (row.changed ? " changed" : ""));
+    node.appendChild(el("div", "", (row.time ? row.time + " · " : "") + (row.subject || "")));
+    node.appendChild(el("div", "meta", [row.teacher, row.room].filter(Boolean).join(" · ")));
+    return node;
+  }
+
+  function renderHome(main, data) {
+    var scheduleBody = el("div");
+    var problem = sectionState(data.scheduleOk);
+    if (problem) { scheduleBody.appendChild(el("div", "meta", problem)); scheduleBody.appendChild(openClassic()); }
+    else {
+      var today = todayLessons(data.schedule);
+      if (!today.length) scheduleBody.appendChild(el("div", "meta", t("empty")));
+      today.forEach(function (row) { scheduleBody.appendChild(lessonNode(row)); });
+    }
+    main.appendChild(card(t("today"), fmt(new Date().toISOString()), scheduleBody));
+
+    var hw = el("div");
+    problem = sectionState(data.homeworkOk);
+    if (problem) { hw.appendChild(el("div", "meta", problem)); hw.appendChild(openClassic()); }
+    else if (!(data.homework || []).length) hw.appendChild(el("div", "meta", t("empty")));
+    (data.homework || []).slice(0, 6).forEach(function (row) {
+      var item = el("div", "hw");
+      item.appendChild(el("div", "", row.subject || ""));
+      item.appendChild(el("div", "meta", row.text || ""));
+      hw.appendChild(item);
+    });
+    main.appendChild(card(t("homework"), String((data.homework || []).length), hw));
+
+    var msgs = el("div");
+    problem = sectionState(data.messagesOk);
+    if (problem) { msgs.appendChild(el("div", "meta", problem)); msgs.appendChild(openClassic()); }
+    (data.messages || []).slice(0, 5).forEach(function (row) {
+      var item = el("button", "msg");
+      item.type = "button";
+      item.appendChild(el("div", "", row.from || ""));
+      item.appendChild(el("div", "meta", row.subject || ""));
+      item.addEventListener("click", function () { post({ type: "readMessage", id: row.id }); });
+      msgs.appendChild(item);
+    });
+    main.appendChild(card(t("messages"), "", msgs));
+
+    var ev = el("div");
+    problem = sectionState(data.eventsOk);
+    if (problem) { ev.appendChild(el("div", "meta", problem)); ev.appendChild(openClassic()); }
+    else if (!(data.events || []).length) ev.appendChild(el("div", "meta", t("empty")));
+    (data.events || []).slice(0, 5).forEach(function (row) {
+      var item = el("div", "hw");
+      item.appendChild(el("div", "", row.title || ""));
+      item.appendChild(el("div", "meta", fmt(row.when)));
+      ev.appendChild(item);
+    });
+    main.appendChild(card(t("events"), "", ev));
+  }
+
+  function renderSchedule(main, data) {
+    var bar = el("div", "wt-card");
+    var prev = el("button", "ghost", t("prev"));
+    var next = el("button", "ghost", t("next"));
+    prev.type = "button"; next.type = "button";
+    prev.addEventListener("click", function () { post({ type: "week", delta: -1 }); });
+    next.addEventListener("click", function () { post({ type: "week", delta: 1 }); });
+    bar.appendChild(prev); bar.appendChild(next);
+    main.appendChild(bar);
+    var grid = el("div", "week");
+    (days[state.lang] || days.en).forEach(function (label, index) {
+      var col = el("div", "day");
+      col.appendChild(el("div", "meta", label));
+      (data.schedule || []).filter(function (row) { return Number(row.dayIndex) === index + 1; }).forEach(function (row) { col.appendChild(lessonNode(row)); });
+      grid.appendChild(col);
+    });
+    main.appendChild(grid);
   }
 
   function render() {
@@ -90,16 +170,40 @@
     document.getElementById("who").textContent = name + (student.classLabel ? " · " + student.classLabel : "");
     document.getElementById("avatar").textContent = name ? name.slice(0, 1) : "";
     document.getElementById("school").textContent = student.school || "";
-    if (state.view === "home") {
-      main.appendChild(card(t("today"), data.schedule, "schedule"));
-      main.appendChild(card(t("homework"), data.homework, "homework"));
-      main.appendChild(card(t("messages"), data.messages, "messages"));
-      main.appendChild(card(t("events"), data.events, "events"));
-    } else if (state.view === "schedule") main.appendChild(card(t("schedule"), data.schedule, "schedule"));
-    else if (state.view === "homework") main.appendChild(card(t("homework"), data.homework, "homework"));
-    else if (state.view === "messages") main.appendChild(card(t("messages"), data.messages, "messages"));
-    else if (state.view === "grades") main.appendChild(card(t("grades"), data.grades, "grades"));
-    else main.appendChild(card(t("events"), data.events, "events"));
+    document.getElementById("updated").textContent = data.updated ? t("updated") + " " + data.updated : "";
+    if (state.message) {
+      var detail = el("section", "wt-card detail");
+      detail.appendChild(el("div", "wt-card-title", state.message.subject || ""));
+      detail.appendChild(el("div", "", state.message.body || ""));
+      main.appendChild(detail);
+      return;
+    }
+    if (state.view === "home") renderHome(main, data);
+    else if (state.view === "schedule") renderSchedule(main, data);
+    else if (state.view === "grades") {
+      var groups = {};
+      (data.grades || []).forEach(function (row) { (groups[row.subject] = groups[row.subject] || []).push(row); });
+      Object.keys(groups).forEach(function (subject) {
+        var body = el("div");
+        groups[subject].forEach(function (row) {
+          var item = el("div", "grade");
+          item.appendChild(el("div", "", row.grade + (row.title ? " · " + row.title : "")));
+          item.appendChild(el("div", "meta", fmt(row.date)));
+          body.appendChild(item);
+        });
+        main.appendChild(card(subject, "", body));
+      });
+    } else {
+      var key = state.view === "attendance" ? "attendance" : state.view;
+      var body = el("div");
+      (data[key] || []).forEach(function (row) {
+        var item = el("div", "hw");
+        item.appendChild(el("div", "", row.subject || row.title || row.text || ""));
+        item.appendChild(el("div", "meta", row.text || row.remark || fmt(row.when || row.due) || ""));
+        body.appendChild(item);
+      });
+      main.appendChild(card(t(state.view), "", body));
+    }
   }
 
   window.__wtnBetaApply = function (payload) {
@@ -107,37 +211,45 @@
     if (payload.lang && I18N[payload.lang]) state.lang = payload.lang;
     state.glass = !!payload.glass;
     state.wallpaper = payload.wallpaper || "";
+    state.opacity = payload.opacity || 55;
     state.status = payload.status || "ready";
-    state.data = payload.data || null;
+    state.data = payload.data || state.data;
+    if (payload.type === "messageBody") state.message = payload;
     render();
   };
 
   document.getElementById("classicBtn").addEventListener("click", function () { post({ type: "classic" }); });
+  document.getElementById("refreshBtn").addEventListener("click", function () { post({ type: "refresh" }); });
   document.getElementById("logoBtn").addEventListener("click", function () {
     var panel = document.getElementById("settingsPanel");
     panel.hidden = !panel.hidden;
     panel.textContent = "";
-    panel.appendChild(el("div", "", t("settings")));
-    var classic = el("button", "classic-btn", t("classic"));
-    classic.type = "button";
-    classic.addEventListener("click", function () { post({ type: "classic" }); });
-    panel.appendChild(classic);
+    panel.appendChild(el("strong", "", t("settings")));
     ["ru", "en", "he"].forEach(function (lang) {
-      var btn = el("button", "classic-btn", lang);
+      var btn = el("button", "ghost", lang);
       btn.type = "button";
       btn.addEventListener("click", function () { state.lang = lang; post({ type: "lang", lang: lang }); render(); });
       panel.appendChild(btn);
     });
+    var record = el("button", "ghost", t("record"));
+    record.type = "button";
+    record.addEventListener("click", function () { post({ type: "recordApi", enabled: true }); });
+    var save = el("button", "ghost", t("saveMap"));
+    save.type = "button";
+    save.addEventListener("click", function () { post({ type: "saveApiMap" }); });
+    var classic = el("button", "classic-btn", t("classic"));
+    classic.type = "button";
+    classic.addEventListener("click", function () { post({ type: "classic" }); });
+    panel.appendChild(record); panel.appendChild(save); panel.appendChild(classic);
   });
 
   if (window.chrome && window.chrome.webview) {
     window.chrome.webview.addEventListener("message", function (event) {
       var data = event.data;
       if (typeof data === "string") { try { data = JSON.parse(data); } catch (e) { return; } }
-      if (data && data.type === "betaState") window.__wtnBetaApply(data);
+      if (data && (data.type === "betaState" || data.type === "messageBody")) window.__wtnBetaApply(data);
     });
   }
-
   render();
   post({ type: "betaReady" });
 })();

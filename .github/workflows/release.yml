@@ -39,6 +39,7 @@ jobs:
           python tests/panel_material.py
           node tests/api_parse.mjs
           python tests/beta_ui.py
+          python tests/api_bridge.py
 
   windows:
     needs: [test]
@@ -81,7 +82,7 @@ jobs:
             throw "WebTopNative.Updater.exe was not found."
           }
           Copy-Item $updater (Join-Path $out "WebTopNative.Updater.exe") -Force
-          foreach ($needed in @("shared/glass.js", "shared/panel.js", "shared/notify.js", "shared/fps.js", "shared/api/client.js", "shared/beta/index.html", "shared/wallpapers/lagoon.jpg", "WebTopNative.Updater.exe")) {
+          foreach ($needed in @("shared/glass.js", "shared/panel.js", "shared/notify.js", "shared/fps.js", "shared/api/client.js", "shared/api/parse.js", "shared/beta/index.html", "shared/beta/beta.js", "shared/beta/logo.png", "shared/wallpapers/lagoon.jpg", "WebTopNative.Updater.exe")) {
             if (-not (Test-Path (Join-Path $out $needed))) {
               throw "Missing $needed in the build output."
             }
@@ -136,7 +137,7 @@ jobs:
           fail_on_unmatched_files: true
           name: WebTop Native 1.1
           body: |
-            WebTop Native opens WebTop in its own window. This release adds an optional beta dashboard for schedule, homework, messages, grades, and events. Classic WebTop is still the default.
+            WebTop Native opens WebTop in its own window. This update fixes the optional beta dashboard so it reads the signed-in student's schedule, homework, messages, grades, and events. Classic WebTop is still the default.
 
             Windows: unzip and run WebTopNative.exe. Windows 10 and 11 already include WebView2 for most installs.
             Linux: install the GTK/WebKit packages listed in the README, then run ./install.sh.

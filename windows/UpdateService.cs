@@ -26,7 +26,7 @@ namespace WebTopNative
             get
             {
                 var version = Assembly.GetExecutingAssembly().GetName().Version;
-                return version == null ? "1.1.0" : version.Major + "." + version.Minor + "." + version.Build;
+                return version == null ? "1.1.1" : version.Major + "." + version.Minor + "." + version.Build;
             }
         }
 

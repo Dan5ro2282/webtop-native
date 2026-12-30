@@ -75,8 +75,8 @@ namespace WebTopNative
             _pollTimer = new Timer { Interval = 300000 };
             _pollTimer.Tick += async (_, __) =>
             {
-                await PollCountsAsync();
                 await RefreshBetaAsync(false);
+                await PollCountsAsync();
             };
             _pingTimer = new Timer { Interval = 5000 };
             _pingTimer.Tick += async (_, __) => await MeasurePingAsync();
@@ -494,6 +494,14 @@ namespace WebTopNative
 
             if (_settings.LastMailCount < 0) _settings.LastMailCount = mail;
             if (_settings.LastBellCount < 0) _settings.LastBellCount = bell;
+
+            if (_apiMailSynced && mailIncreased && !bellIncreased && !forceNotify)
+            {
+                _settings.LastMailCount = mail;
+                _settings.LastBellCount = bell;
+                _settings.Save(_settingsFile);
+                return;
+            }
 
             if (_settings.NotificationsEnabled && (mailIncreased || bellIncreased || forceNotify))
             {

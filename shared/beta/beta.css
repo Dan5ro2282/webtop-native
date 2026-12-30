@@ -1,32 +1,36 @@
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; font-family: "Segoe UI", sans-serif; background: #f4f7f8; color: #0f172a; }
+html, body { margin: 0; height: 100%; font-family: "Segoe UI", "Inter", sans-serif; background: #eef3f5; color: #0f172a; }
 .wt-viewport { position: relative; height: 100%; background: #eef3f5 center/cover no-repeat; }
 .wt-app { height: 100%; display: flex; flex-direction: column; }
-.wt-header { height: 58px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; background: #fff; border-bottom: 1px solid rgba(15,23,42,.08); }
-.wt-brand, .wt-user, .wt-student { display: flex; align-items: center; gap: 12px; }
+.wt-header { min-height: 58px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; background: #fff; border-bottom: 1px solid rgba(15,23,42,.08); }
+.wt-brand, .wt-user, .wt-student { display: flex; align-items: center; gap: 10px; }
 .wt-brand-mark, .wt-avatar { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #0E7490, #06B6D4); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .wt-avatar { border-radius: 50%; }
 .wt-brand-title { font-size: 16px; font-weight: 700; }
-.wt-brand-school { font-size: 12px; color: #64748b; padding-left: 12px; border-left: 1px solid rgba(15,23,42,.12); }
+.wt-brand-school { font-size: 12px; color: #475569; }
 .beta-badge { font-size: 11px; font-weight: 700; color: #0E7490; background: rgba(14,116,144,.12); border-radius: 99px; padding: 2px 8px; }
-.classic-btn, .wtn-logo-btn { border: 0; cursor: pointer; }
-.classic-btn { background: #0E7490; color: #fff; border-radius: 8px; padding: 6px 10px; font: 600 12px "Segoe UI", sans-serif; }
-.wt-body { flex: 1; display: flex; overflow: hidden; }
-.wt-sidebar { width: 210px; padding: 18px 12px; background: #fff; border-right: 1px solid rgba(15,23,42,.08); display: flex; flex-direction: column; gap: 4px; }
-.wt-nav-item { display: flex; justify-content: space-between; padding: 10px 13px; border: 0; border-radius: 10px; background: transparent; color: #475569; font: 500 13.5px "Segoe UI", sans-serif; text-align: start; cursor: pointer; }
+button { font: inherit; }
+.classic-btn, .ghost { border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.classic-btn { background: #0E7490; color: #fff; }
+.ghost { background: rgba(15,23,42,.06); color: #0f172a; }
+.wt-body { flex: 1; display: flex; min-height: 0; }
+.wt-sidebar { width: 210px; padding: 16px 12px; background: #fff; border-inline-end: 1px solid rgba(15,23,42,.08); display: flex; flex-direction: column; gap: 4px; }
+.wt-nav-item { display: flex; justify-content: space-between; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: #334155; text-align: start; cursor: pointer; }
 .wt-nav-item.active { background: rgba(14,116,144,.12); color: #0E7490; font-weight: 600; }
-.wt-nav-count { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: #0EA5E9; color: #fff; }
-.wt-main { flex: 1; padding: 20px 22px; display: grid; grid-template-columns: 1.05fr .95fr; gap: 16px; align-content: start; overflow: auto; }
-.wt-card { background: #fff; border: 1px solid rgba(15,23,42,.08); border-radius: 14px; padding: 16px 18px; }
-.wt-card-title { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #0E7490; margin-bottom: 12px; display: flex; justify-content: space-between; }
-.wt-row, .wt-msg { padding: 8px 0; border-bottom: 1px solid rgba(15,23,42,.06); font-size: 13.5px; }
-.wt-row { display: flex; justify-content: space-between; gap: 12px; }
-.wt-time { font-size: 12px; font-weight: 600; color: #0E7490; background: rgba(14,116,144,.1); padding: 3px 8px; border-radius: 6px; margin-inline-end: 10px; }
-.wt-room, .muted { color: #64748b; font-size: 12px; }
-.wt-msg-from { font-weight: 600; }
-.glass .wt-header, .glass .wt-sidebar, .glass .wt-card { background: rgba(255,255,255,.62); border-color: rgba(255,255,255,.42); }
-.glass .wt-card { backdrop-filter: blur(12px); }
-.wtn-logo-btn { position: fixed; left: 16px; bottom: 16px; width: 40px; height: 40px; border-radius: 20px; background: #0E7490; box-shadow: 0 2px 8px rgba(4,47,58,.28); }
-.wtn-panel { position: fixed; left: 16px; bottom: 66px; width: 300px; background: rgba(15,23,42,.92); color: #f1f5f9; border-radius: 16px; padding: 14px; }
-.wtn-panel button, .wtn-panel select { margin-top: 8px; }
-[dir="rtl"] .wt-sidebar { border-right: 0; border-left: 1px solid rgba(15,23,42,.08); }
+.wt-nav-count { background: #0EA5E9; color: #fff; border-radius: 99px; padding: 1px 7px; font-size: 11px; }
+.wt-main { flex: 1; padding: 18px; overflow: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-content: start; }
+.wt-card { background: #fff; border: 1px solid rgba(15,23,42,.08); border-radius: 14px; padding: 14px 16px; }
+.wt-card-title { display: flex; justify-content: space-between; gap: 8px; color: #0E7490; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 8px; }
+.wt-card-title span:last-child { color: #475569; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.lesson, .hw, .msg, .grade { padding: 8px 0; border-bottom: 1px solid rgba(15,23,42,.06); }
+.lesson.changed { background: rgba(14,116,144,.08); border-radius: 8px; padding-inline: 8px; }
+.meta { color: #475569; font-size: 12px; }
+.week { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.day { background: #fff; border-radius: 12px; padding: 8px; min-height: 180px; }
+.glass .wt-header, .glass .wt-sidebar, .glass .wt-card, .glass .day { background: rgba(255,255,255,.78); color: #0f172a; }
+.glass .meta, .glass .wt-brand-school { color: #1e293b; }
+.wtn-logo-btn { position: fixed; inset-inline-start: 16px; bottom: 16px; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 21px; background: transparent; cursor: pointer; box-shadow: 0 2px 8px rgba(4,47,58,.28); }
+.wtn-logo-btn img { width: 42px; height: 42px; border-radius: 21px; display: block; }
+.wtn-panel { position: fixed; inset-inline-start: 16px; bottom: 68px; width: 300px; background: rgba(15,23,42,.94); color: #f8fafc; border-radius: 16px; padding: 14px; }
+.wtn-panel label, .wtn-panel button { display: block; width: 100%; margin-top: 8px; }
+.detail { grid-column: 1 / -1; }

@@ -3,270 +3,170 @@
   if (window.__wtnApiInstalled) return;
   window.__wtnApiInstalled = true;
 
-  var API = "https://webtopserver.smartschool.co.il";
   var recordOn = false;
   var apiMap = [];
 
-  function keysOf(value) {
-    if (!value || typeof value !== "object") return [];
-    if (Array.isArray(value)) {
-      return value.length && value[0] && typeof value[0] === "object" ? Object.keys(value[0]).slice(0, 24) : ["[]"];
+  function stripPath(url) {
+    try {
+      var path = String(url || "").split("?")[0];
+      path = path.replace(/^https?:\/\/[^/]+/i, "");
+      return path.replace(/\/[A-Za-z0-9_%-]{12,}/g, "/:id").replace(/\/\d+/g, "/:n");
+    } catch (e) {
+      return "";
     }
-    return Object.keys(value).slice(0, 40);
   }
 
-  function remember(method, path, reqKeys, status, resKeys) {
+  function remember(method, url, status, requestBody, responseText) {
     if (!recordOn) return;
+    var req = null;
+    var res = null;
+    try { req = requestBody ? JSON.parse(requestBody) : null; } catch (e) {}
+    try { res = responseText ? JSON.parse(responseText) : null; } catch (e2) {}
+    var paths = window.WtnParse ? window.WtnParse.keyPaths(res, "", [], 0) : [];
     apiMap.push({
-      method: method,
-      path: path,
-      requestKeys: reqKeys,
-      status: status,
-      responseKeys: resKeys
+      method: method || "GET",
+      path: stripPath(url),
+      status: status || 0,
+      requestKeys: req && typeof req === "object" ? Object.keys(req).slice(0, 20) : [],
+      responseKeys: paths
     });
-    if (apiMap.length > 200) apiMap.shift();
+    if (apiMap.length > 300) apiMap.shift();
   }
 
-  function readToken() {
-    try {
-      var parts = String(document.cookie || "").split(";");
-      for (var i = 0; i < parts.length; i++) {
-        var bit = parts[i].trim();
-        if (bit.indexOf("webToken=") === 0) return bit.slice(9);
-      }
-    } catch (e) {}
-    try {
-      var stored = localStorage.getItem("webToken") || localStorage.getItem("token") || "";
-      if (stored) return stored;
-    } catch (e2) {}
-    return "";
-  }
-
-  function post(path, body) {
-    var payload = body || {};
-    var headers = { "Content-Type": "application/json; charset=utf-8" };
-    var token = readToken();
-    if (token) headers.Cookie = "webToken=" + token;
-    return fetch(API + path, {
-      method: "POST",
-      credentials: "include",
-      headers: headers,
-      body: JSON.stringify(payload)
-    }).then(function (res) {
-      return res.text().then(function (text) {
-        var json = null;
-        try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
-        remember("POST", path, keysOf(payload), res.status, keysOf(json));
-        return { status: res.status, json: json, keys: keysOf(json) };
+  var nativeFetch = window.fetch;
+  if (typeof nativeFetch === "function") {
+    window.fetch = function (input, init) {
+      var url = typeof input === "string" ? input : (input && input.url) || "";
+      var method = (init && init.method) || (input && input.method) || "GET";
+      var body = init && typeof init.body === "string" ? init.body : "";
+      return nativeFetch.apply(this, arguments).then(function (res) {
+        if (recordOn && /smartschool\.co\.il/i.test(url)) {
+          res.clone().text().then(function (text) { remember(method, url, res.status, body, text); }).catch(function () {});
+        }
+        return res;
       });
-    }).catch(function (err) {
-      remember("POST", path, keysOf(payload), 0, []);
-      return { status: 0, json: null, keys: [], error: String(err && err.message ? err.message : err) };
-    });
-  }
-
-  function dataOf(result) {
-    if (!result || !result.json) return null;
-    if (result.json.data !== undefined) return result.json.data;
-    return result.json;
-  }
-
-  function text(value) {
-    return value == null ? "" : String(value);
-  }
-
-  function pick(obj, names) {
-    if (!obj) return "";
-    for (var i = 0; i < names.length; i++) {
-      if (obj[names[i]] != null && obj[names[i]] !== "") return obj[names[i]];
-    }
-    return "";
-  }
-
-  function studentFrom(settings, dashboard) {
-    var child = null;
-    var children = settings && (settings.children || settings.Children);
-    if (Array.isArray(children) && children.length) child = children[0];
-    var dash = dashboard && (dashboard.student || dashboard.pupil || dashboard);
-    return {
-      id: text(pick(child || {}, ["id", "studentId", "StudentId"]) || pick(dash || {}, ["id", "studentId", "studentID"])),
-      firstName: text(pick(child || {}, ["firstName", "FirstName"]) || pick(dash || {}, ["firstName"])),
-      lastName: text(pick(child || {}, ["lastName", "LastName"]) || pick(dash || {}, ["lastName"])),
-      classCode: Number(pick(child || {}, ["classCode", "ClassCode"]) || 0),
-      classNum: Number(pick(child || {}, ["classNum", "classNumber", "ClassNumber"]) || 0),
-      classLabel: text(pick(child || {}, ["className", "classLabel"])),
-      school: text(pick(settings || {}, ["schoolName", "SchoolName"]) || pick(dash || {}, ["schoolName"])),
-      year: Number(pick(settings || {}, ["currentStudyYear", "studyYear"]) || new Date().getFullYear())
     };
   }
 
-  function lessonsFrom(raw) {
-    var out = [];
-    var data = raw && raw.data !== undefined ? raw.data : raw;
-    var days = Array.isArray(data) ? data : (data && (data.days || data.week || data.events)) || [];
-    if (data && data.events && Array.isArray(data.events.events)) days = data.events.events;
-    function add(item, day) {
-      if (!item || typeof item !== "object") return;
-      out.push({
-        day: text(day || pick(item, ["day", "dayName", "date"])),
-        time: text(pick(item, ["fromTime", "startTime", "hour", "time"])),
-        subject: text(pick(item, ["subject", "subjectName", "lessonName", "name"])),
-        room: text(pick(item, ["room", "roomName", "classRoom"])),
-        teacher: text(pick(item, ["teacher", "teacherName"])),
-        change: text(pick(item, ["change", "remark", "note", "substitution"]))
+  var xhrOpen = XMLHttpRequest.prototype.open;
+  var xhrSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    this.__wtnMethod = method;
+    this.__wtnUrl = url;
+    return xhrOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function (body) {
+    var xhr = this;
+    if (recordOn) {
+      xhr.addEventListener("load", function () {
+        if (/smartschool\.co\.il/i.test(String(xhr.__wtnUrl || ""))) {
+          remember(xhr.__wtnMethod, xhr.__wtnUrl, xhr.status, typeof body === "string" ? body : "", xhr.responseText || "");
+        }
       });
     }
-    if (Array.isArray(days)) {
-      days.forEach(function (day) {
-        if (day && Array.isArray(day.lessons)) day.lessons.forEach(function (lesson) { add(lesson, pick(day, ["day", "dayName", "date"])); });
-        else if (day && Array.isArray(day.hours)) day.hours.forEach(function (lesson) { add(lesson, pick(day, ["day", "date"])); });
-        else add(day, "");
-      });
-    }
-    return out.filter(function (row) { return row.subject || row.time; });
-  }
+    return xhrSend.apply(this, arguments);
+  };
 
-  function homeworkFrom(raw) {
-    var data = raw && raw.data !== undefined ? raw.data : raw;
-    var rows = Array.isArray(data) ? data : (data && (data.homeWork || data.homework || data.lessons)) || [];
-    if (!Array.isArray(rows)) return [];
-    return rows.map(function (item) {
-      return {
-        subject: text(pick(item, ["subject", "subjectName", "professionName"])),
-        text: text(pick(item, ["homework", "homeWork", "text", "remark", "lessonSubject"])),
-        due: text(pick(item, ["dueDate", "date", "lessonDate"]))
-      };
-    }).filter(function (row) { return row.subject || row.text; });
-  }
-
-  function messagesFrom(raw) {
-    var data = raw && raw.data !== undefined ? raw.data : raw;
-    var rows = Array.isArray(data) ? data : [];
-    return rows.map(function (item) {
-      var from = text(pick(item, ["sender", "from"]) || ((item.student_F_name || "") + " " + (item.student_L_name || "")).trim());
-      return {
-        id: text(pick(item, ["messageId", "id", "msgId"])),
-        subject: text(pick(item, ["subject", "title"])),
-        from: from,
-        sent: text(pick(item, ["sendingDate", "sendDate", "date"])),
-        unread: item.hasRead === false || item.hasRead === 0 || item.HasRead === false
-      };
-    });
-  }
-
-  function gradesFrom(raw) {
-    var data = raw && raw.data !== undefined ? raw.data : raw;
-    var rows = Array.isArray(data) ? data : (data && (data.grades || data.Grades)) || [];
-    if (!Array.isArray(rows)) return [];
-    return rows.map(function (item) {
-      return {
-        subject: text(pick(item, ["subject", "subjectName", "professionName"])),
-        grade: text(pick(item, ["grade", "finalGrade", "score", "mark"])),
-        date: text(pick(item, ["date", "gradeDate"]))
-      };
-    }).filter(function (row) { return row.subject || row.grade; });
-  }
-
-  function eventsFrom(raw) {
-    var data = raw && raw.data !== undefined ? raw.data : raw;
-    var rows = Array.isArray(data) ? data : (data && (data.events || data.disciplineEvents || data.list)) || [];
-    if (!Array.isArray(rows)) return [];
-    return rows.map(function (item) {
-      return {
-        title: text(pick(item, ["title", "eventName", "subject", "remark", "description"])),
-        when: text(pick(item, ["date", "eventDate", "startDate"])),
-        kind: text(pick(item, ["type", "eventType", "category"]))
-      };
-    }).filter(function (row) { return row.title; });
+  function postHost(message) {
+    try {
+      if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(message);
+      else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.webtop) {
+        window.webkit.messageHandlers.webtop.postMessage(JSON.stringify(message));
+      }
+    } catch (e) {}
   }
 
   window.__wtnApiSetRecord = function (on) {
     recordOn = !!on;
-    if (!recordOn) apiMap = [];
+    if (!on) apiMap = [];
   };
+  window.__wtnApiMap = function () { return apiMap.slice(); };
 
-  window.__wtnApiMap = function () {
-    return apiMap.slice();
-  };
+  function apiPost(path, body) {
+    return fetch("https://webtopserver.smartschool.co.il" + path, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify(body || {})
+    }).then(function (res) {
+      return res.json().then(function (json) { return { status: res.status, json: json }; });
+    }).catch(function () { return { status: 0, json: null }; });
+  }
 
-  window.__wtnApiLoad = function () {
-    var report = [];
-    function note(name, result) {
-      report.push({ name: name, status: result.status, keys: result.keys || [] });
-    }
-    return post("/server/api/dashboard/CheckToken", {}).then(function (tokenCheck) {
-      note("CheckToken", tokenCheck);
-      var ok = tokenCheck.json && (tokenCheck.json.data === true || tokenCheck.json === true);
-      if (tokenCheck.status === 401 || tokenCheck.status === 403 || ok === false) {
-        return { ok: false, expired: true, report: report };
+  function dataOf(result) {
+    if (!result || !result.json) return null;
+    if (result.json.status === false) return null;
+    return result.json.data !== undefined ? result.json.data : result.json;
+  }
+
+  window.__wtnApiLoad = function (reqId, weekIndex) {
+    var parse = window.WtnParse;
+    var year = parse.schoolYear(new Date());
+    return apiPost("/server/api/dashboard/CheckToken", {}).then(function (token) {
+      var ok = token.json && token.json.data === true;
+      if (!ok) {
+        postHost({ type: "apiResult", reqId: reqId, ok: false, expired: true });
+        return;
       }
-      return Promise.all([
-        post("/server/api/PupilCard/GetSettingsList", {}),
-        post("/server/api/dashboard/InitDashboard", {}),
-        post("/server/api/messageBox/GetMessagesInbox", { PageId: 1, LabelId: 0, HasRead: null, SearchQuery: "" }),
-        post("/server/api/Menu/GetPreviewUnreadNotifications", {}),
-        post("/server/api/Menu/GetMenuCounters", {})
-      ]).then(function (first) {
-        first.forEach(function (result, index) {
-          note(["GetSettingsList", "InitDashboard", "GetMessagesInbox", "GetPreviewUnreadNotifications", "GetMenuCounters"][index], result);
-        });
-        var student = studentFrom(dataOf(first[0]) || {}, dataOf(first[1]) || {});
-        var year = student.year || new Date().getFullYear();
+      return apiPost("/server/api/dashboard/InitDashboard", {}).then(function (dash) {
+        var students = parse.studentsFrom(dataOf(dash));
+        var student = students[0] || window.__wtnApiLoginSnapshot();
+        if (!student || !student.id) {
+          postHost({ type: "apiResult", reqId: reqId, ok: false, error: "student" });
+          return;
+        }
+        year = student.studyYear || year;
+        var card = { weekIndex: weekIndex || 0, viewType: 0, studyYear: year, studentID: student.id, classCode: student.classCode, moduleID: 11 };
         return Promise.all([
-          post("/server/api/PupilCard/GetPupilScheduale", {
-            weekIndex: 0, viewType: 0, studyYear: year, studentID: student.id, classCode: student.classCode, moduleID: 10
-          }),
-          post("/server/api/dashboard/WeeklySchedualeForToday", {
-            InstitutionCode: 0, SelectedDate: new Date().toISOString(), View: "weekly", spaceId: 0, language: "he"
-          }),
-          post("/server/api/dashboard/GetHomeWork", { id: student.id, ClassCode: student.classCode, ClassNumber: student.classNum }),
-          post("/server/api/PupilCard/GetPupilGrades", { studentID: student.id, studyYear: year, classCode: student.classCode }),
-          post("/server/api/dashboard/GetGrades", { id: student.id, ClassCode: student.classCode }),
-          post("/server/api/PupilCard/GetPupilDiciplineEvents", {
-            weekIndex: 0, viewType: 0, studyYear: year, studentID: student.id, classCode: student.classCode, moduleID: 4
-          })
-        ]).then(function (rest) {
-          ["GetPupilScheduale", "WeeklySchedualeForToday", "GetHomeWork", "GetPupilGrades", "GetGrades", "GetPupilDiciplineEvents"].forEach(function (name, index) {
-            note(name, rest[index]);
-          });
-          var schedule = lessonsFrom(rest[0].json);
-          if (!schedule.length) schedule = lessonsFrom(rest[1].json);
-          var grades = gradesFrom(rest[3].json);
-          if (!grades.length) grades = gradesFrom(rest[4].json);
-          return {
+          apiPost("/server/api/PupilCard/GetPupilLessonsAndHomework", card),
+          apiPost("/server/api/dashboard/GetHomeWork", { id: student.id, ClassCode: student.classCode, ClassNumber: student.classNum || student.classNumber || 0 }),
+          apiPost("/server/api/messageBox/GetMessagesInbox", { PageId: 1, LabelId: 0, HasRead: null, SearchQuery: "" }),
+          apiPost("/server/api/PupilCard/GetPupilGrades", { weekIndex: 0, viewType: 0, studyYear: year, studentID: student.id, classCode: student.classCode, moduleID: 6 })
+        ]).then(function (parts) {
+          postHost({
+            type: "apiResult",
+            reqId: reqId,
             ok: true,
-            expired: false,
-            student: student,
-            schedule: schedule,
-            homework: homeworkFrom(rest[2].json),
-            messages: messagesFrom(first[2].json),
-            grades: grades,
-            events: eventsFrom(rest[5].json),
-            attendance: eventsFrom(rest[5].json),
-            notifications: dataOf(first[3]) || [],
-            report: report
-          };
+            data: {
+              student: student,
+              schedule: parse.lessonsFrom(dataOf(parts[0])),
+              homework: parse.homeworkFrom(dataOf(parts[1])),
+              messages: parse.messagesFrom(dataOf(parts[2])),
+              grades: parse.gradesFrom(dataOf(parts[3]))
+            }
+          });
         });
       });
+    }).catch(function () {
+      postHost({ type: "apiResult", reqId: reqId, ok: false, error: "load" });
     });
   };
 
-  window.__wtnApiReadMessage = function (messageId) {
-    return post("/server/api/messageBox/GetMessagesInboxData", {
-      MessageId: messageId,
-      FilterId: 0,
-      IsInbox: true,
-      hasRead: null
-    }).then(function (result) {
-      var data = dataOf(result) || {};
-      var message = data.messageData || data;
-      return {
-        status: result.status,
-        keys: result.keys,
-        subject: text(pick(message, ["subject", "title"])),
-        from: text(pick(message, ["privateName", "sender"]) + " " + pick(message, ["lastName"])),
-        body: text(pick(message, ["messageContent", "body", "content"])).replace(/<[^>]+>/g, " ")
-      };
-    });
+  window.__wtnApiLoginSnapshot = function () {
+    var found = null;
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        var raw = localStorage.getItem(key);
+        if (!raw || raw.charAt(0) !== "{") continue;
+        var parsed = JSON.parse(raw);
+        var data = parsed && (parsed.data || parsed);
+        if (data && data.id && (data.classCode != null || data.firstName)) {
+          found = {
+            id: String(data.id),
+            firstName: data.firstName || "",
+            lastName: data.lastName || "",
+            classCode: data.classCode || 0,
+            classNumber: data.classNumber || data.classNum || 0,
+            studyYear: data.studyYear || 0,
+            schoolName: data.schoolName || "",
+            institutionCode: data.institutionCode || data.firstInstitutionCode || 0
+          };
+          break;
+        }
+      }
+    } catch (e) {}
+    postHost({ type: "loginSnapshot", student: found });
+    return found;
   };
 })();

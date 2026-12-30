@@ -1,24 +1,19 @@
 {
-  "student": {
-    "firstName": "Test",
-    "lastName": "Student",
-    "classLabel": "8-2",
-    "school": "Sample School"
-  },
+  "updated": "2026-12-30 09:00",
+  "student": { "firstName": "Test", "lastName": "Student", "classLabel": "ח 2", "school": "Sample School" },
+  "scheduleOk": true,
+  "homeworkOk": true,
+  "messagesOk": true,
+  "gradesOk": true,
+  "eventsOk": true,
+  "attendanceOk": true,
   "schedule": [
-    { "time": "08:30", "subject": "Math", "room": "204" },
-    { "time": "09:30", "subject": "Physics", "room": "310" }
+    { "date": "2026-12-30", "dayIndex": 4, "hour": 1, "time": "08:30-09:15", "subject": "Math", "teacher": "Cohen Dana", "room": "204", "changed": false },
+    { "date": "2026-12-30", "dayIndex": 4, "hour": 2, "time": "09:30-10:15", "subject": "Physics", "teacher": "Levi Noa", "room": "310", "changed": true }
   ],
-  "homework": [
-    { "subject": "Algebra", "text": "Exercises 4-6", "due": "Thu" }
-  ],
-  "messages": [
-    { "id": "1", "from": "Teacher", "subject": "Quiz moved", "unread": true }
-  ],
-  "grades": [
-    { "subject": "Math", "grade": "90" }
-  ],
-  "events": [
-    { "title": "Trip", "when": "Fri" }
-  ]
+  "homework": [{ "subject": "Algebra", "text": "Exercises 4-6", "due": "2026-12-31" }],
+  "messages": [{ "id": "m1", "from": "Cohen Dana", "subject": "Quiz moved", "sent": "2026-12-29", "unread": true }],
+  "grades": [{ "subject": "Math", "grade": "90", "title": "Quiz", "date": "2026-12-20" }],
+  "events": [{ "title": "Math exam", "when": "2027-01-04", "kind": "exam", "room": "204" }],
+  "attendance": [{ "title": "Late", "when": "2026-12-28", "subject": "Math", "remark": "" }]
 }

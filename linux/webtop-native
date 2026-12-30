@@ -8,6 +8,7 @@ import json
 import mimetypes
 import os
 import sys
+import time
 import urllib.request
 from urllib.parse import urlparse
 
@@ -335,7 +336,7 @@ class WebTopWindow(Gtk.Window):
             manager.connect("script-message-received::webtop", self._on_page_message)
         except Exception:
             pass
-        source = read_shared("glass.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js") + "\n" + read_shared("api/client.js") + "\n" + read_shared("panel.js")
+        source = read_shared("glass.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js") + "\n" + read_shared("api/parse.js") + "\n" + read_shared("api/client.js") + "\n" + read_shared("panel.js")
         if source.strip():
             script = WebKit2.UserScript.new(
                 source,
@@ -379,39 +380,49 @@ class WebTopWindow(Gtk.Window):
             self.settings["uiLanguage"] = message.get("lang") or "ru"
             save_settings(self.settings)
             self._refresh_beta()
+        elif kind == "week":
+            self._week_index = getattr(self, "_week_index", 0) + int(message.get("delta") or 0)
+            self._refresh_beta()
+        elif kind == "readMessage":
+            self._run_js("window.__wtnApiReadMessage && window.__wtnApiReadMessage(" + json.dumps(message.get("id") or "") + ");")
+
+    def _apply_beta(self, status: str, data) -> None:
+        lang = self.settings.get("uiLanguage") or "ru"
+        glass = "true" if self.settings.get("themeEnabled") else "false"
+        payload = json.dumps(data) if data is not None else "null"
+        script = "window.__wtnBetaApply && window.__wtnBetaApply({status:%s, lang:%s, glass:%s, data:%s});" % (
+            json.dumps(status),
+            json.dumps(lang),
+            glass,
+            payload,
+        )
+        self.beta.run_javascript(script, None, None, None)
 
     def _refresh_beta(self) -> None:
-        def done(_webview, result, _data) -> None:
-            try:
-                raw = result.get_js_value().to_string()
-            except Exception:
-                raw = ""
-            cache = os.path.join(DATA_DIR, "beta-cache.json")
-            if raw and raw != "null":
-                try:
-                    os.makedirs(DATA_DIR, exist_ok=True)
-                    with open(cache, "w", encoding="utf-8") as fh:
-                        fh.write(raw)
-                except OSError:
-                    pass
-            elif os.path.isfile(cache):
-                with open(cache, encoding="utf-8") as fh:
-                    raw = fh.read()
-            lang = self.settings.get("uiLanguage") or "ru"
-            glass = "true" if self.settings.get("themeEnabled") else "false"
-            payload = raw if raw and raw != "null" else "null"
-            script = "window.__wtnBetaApply && window.__wtnBetaApply({status:%s, lang:%s, glass:%s, data:%s});" % (
-                json.dumps("ready" if payload != "null" else "error"),
-                json.dumps(lang),
-                glass,
-                payload,
-            )
-            self.beta.run_javascript(script, None, None, None)
-
+        self._api_req = "linux-" + str(int(time.time() * 1000))
+        week = getattr(self, "_week_index", 0)
         try:
-            self.webview.run_javascript("window.__wtnApiLoad ? window.__wtnApiLoad() : null", None, done, None)
+            self.webview.run_javascript(
+                "window.__wtnApiLoad && window.__wtnApiLoad(%s, %s);" % (json.dumps(self._api_req), week),
+                None,
+                None,
+                None,
+            )
         except Exception:
             pass
+        GLib.timeout_add(20000, self._api_timeout, self._api_req)
+
+    def _api_timeout(self, req_id: str) -> bool:
+        if getattr(self, "_api_req", "") != req_id:
+            return False
+        cache = os.path.join(DATA_DIR, "beta-cache.json")
+        if os.path.isfile(cache):
+            with open(cache, encoding="utf-8") as fh:
+                self._apply_beta("ready", json.load(fh))
+        else:
+            self._apply_beta("error", None)
+        self._api_req = ""
+        return False
 
     def _on_page_message(self, _manager, js_result) -> None:
         try:
@@ -422,6 +433,35 @@ class WebTopWindow(Gtk.Window):
         if not isinstance(message, dict):
             return
         kind = message.get("type")
+        if kind == "apiResult":
+            if message.get("reqId") != getattr(self, "_api_req", ""):
+                return
+            self._api_req = ""
+            if message.get("expired"):
+                cache = os.path.join(DATA_DIR, "beta-cache.json")
+                try:
+                    os.remove(cache)
+                except OSError:
+                    pass
+                self._apply_beta("login", None)
+                return
+            data = message.get("data")
+            if message.get("ok") and data:
+                try:
+                    os.makedirs(DATA_DIR, exist_ok=True)
+                    with open(os.path.join(DATA_DIR, "beta-cache.json"), "w", encoding="utf-8") as fh:
+                        json.dump(data, fh)
+                except OSError:
+                    pass
+                self._apply_beta("ready", data)
+            else:
+                cache = os.path.join(DATA_DIR, "beta-cache.json")
+                if os.path.isfile(cache):
+                    with open(cache, encoding="utf-8") as fh:
+                        self._apply_beta("ready", json.load(fh))
+                else:
+                    self._apply_beta("error", None)
+            return
         if kind == "panelReady":
             self.apply_theme()
             self._push_panel_state()
@@ -504,7 +544,7 @@ class WebTopWindow(Gtk.Window):
             "showPing": bool(self.settings.get("showPing", False)),
             "type": "state",
             "seq": int(self.settings.get("_seq", 0)) + 1,
-            "version": "1.1.0",
+            "version": "1.1.1",
         }
         self.settings["_seq"] = int(payload["seq"])
         self._run_js(
@@ -730,7 +770,7 @@ class WebTopWindow(Gtk.Window):
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             tag = str(data.get("tag_name") or "").lstrip("vV")
-            if tag and tag != "1.1.0":
+            if tag and tag != "1.1.1":
                 dialog = Gtk.MessageDialog(
                     transient_for=self,
                     flags=0,

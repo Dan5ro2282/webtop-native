@@ -23,6 +23,9 @@ def main() -> int:
         def handle(route):
             name = route.request.url.split("?", 1)[0].rsplit("/", 1)[-1]
             file = BETA / name
+            if name == "logo.png":
+                route.fulfill(status=200, content_type="image/png", body=(BETA / "logo.png").read_bytes())
+                return
             wall = ROOT / "shared" / "wallpapers" / name
             if wall.exists():
                 route.fulfill(status=200, content_type="image/jpeg", body=wall.read_bytes())
@@ -37,12 +40,16 @@ def main() -> int:
         page.goto("https://beta.local/index.html?lang=ru")
         page.wait_for_function("() => window.__wtnBetaApply")
         page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'ru', glass:false, data:data})", FIXTURE)
-        if page.locator(".wt-nav-item").count() != 6:
+        if page.locator(".wt-nav-item").count() != 7:
             failures.append("sidebar missing")
         if "Math" not in page.locator(".wt-main").inner_text():
             failures.append("schedule fixture not shown")
-        if page.locator("#betaBadge").inner_text() != "New GUI beta test":
+        if "ета" not in page.locator("#betaBadge").inner_text() and "beta" not in page.locator("#betaBadge").inner_text().lower():
             failures.append("beta label missing")
+        page.locator("#logoBtn").click()
+        if page.locator("#settingsPanel").get_attribute("hidden") is not None:
+            failures.append("settings panel did not open")
+        page.locator("#logoBtn").click()
         page.locator("#classicBtn").click()
         messages = page.evaluate("() => window.__msgs")
         if not any(item.get("type") == "classic" for item in messages):
@@ -57,6 +64,11 @@ def main() -> int:
         page.screenshot(path=str(artifacts / "beta-light.png"))
         page.evaluate("(payload) => window.__wtnBetaApply(payload)", {"status": "ready", "lang": "ru", "glass": True, "wallpaper": "https://beta.local/dusk.jpg", "data": FIXTURE})
         page.screenshot(path=str(artifacts / "beta-glass.png"))
+        page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'ru', glass:false, data:data})", FIXTURE)
+        page.locator(".wt-nav-item").nth(1).click()
+        page.screenshot(path=str(artifacts / "beta-week.png"))
+        page.evaluate("() => window.__wtnBetaApply({type:'messageBody', subject:'Quiz moved', body:'The quiz is on Friday.'})")
+        page.screenshot(path=str(artifacts / "beta-message.png"))
         browser.close()
 
     if failures:

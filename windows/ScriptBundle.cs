@@ -5,7 +5,7 @@ namespace WebTopNative
 {
     internal static class ScriptBundle
     {
-        public static readonly string[] Files = { "glass.js", "notify.js", "fps.js", "api/client.js", "panel.js" };
+        public static readonly string[] Files = { "glass.js", "notify.js", "fps.js", "api/parse.js", "api/client.js", "panel.js" };
 
         public static string Join(Func<string, string> read)
         {
