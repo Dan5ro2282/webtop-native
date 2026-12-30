@@ -1,7 +1,10 @@
 <div dir="rtl">
 
 <p align="center" dir="ltr">
-  <a href="README.md">English</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | עברית
+  <span dir="ltr"><a href="README.md">English</a></span> |
+  <span dir="ltr"><a href="README.ru.md">Русский</a></span> |
+  <span dir="ltr"><a href="README.ar.md">العربية</a></span> |
+  <span dir="ltr">עברית</span>
 </p>
 
 <p align="center">
@@ -25,11 +28,11 @@
 </p>
 
 <p align="center">
-  <a href="assets/video/webtop-native-promo-he.mp4"><img src="assets/video/webtop-native-promo-he.webp" alt="תצוגה מקדימה של סרטון WebTop Native" width="720"></a>
+  <a href="https://github.com/Dan5ro2282/webtop-native/raw/main/assets/video/webtop-native-promo-he.mp4"><img src="assets/video/webtop-native-promo-he.webp" alt="תצוגה מקדימה של סרטון WebTop Native" width="720"></a>
 </p>
 
 <p align="center">
-  <a href="assets/video/webtop-native-promo-he.mp4">צפו בסרטון המלא עם סאונד</a>
+  <a href="https://github.com/Dan5ro2282/webtop-native/raw/main/assets/video/webtop-native-promo-he.mp4">צפו בסרטון המלא עם סאונד</a>
 </p>
 
 ## למה
@@ -55,8 +58,8 @@ WebTop עובד רק בדפדפן. רציתי אותו כאפליקציה רגי
 
 ### Windows
 
-1. הורידו את `WebTopNative-Windows-x64.zip` וחלצו אותו.
-2. הריצו את `WebTopNative.exe`.
+1. הורידו את <code dir="ltr">WebTopNative-Windows-x64.zip</code> וחלצו אותו.
+2. הריצו את <code dir="ltr">WebTopNative.exe</code>.
 
 ב-Windows 10 ו-11 רכיב WebView2 כבר מותקן ברוב המחשבים. אם האפליקציה אומרת שהוא חסר, התקינו אותו מ[דף WebView2 של Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/).
 
@@ -75,13 +78,13 @@ cd WebTopNative-Linux
 
 </div>
 
-הוא מעתיק את האפליקציה אל `~/.local/bin` ומוסיף פריט לתפריט. אפשר גם להריץ את `./webtop-native` מהתיקייה שחולצה, בלי להתקין.
+הוא מעתיק את האפליקציה אל <code dir="ltr">~/.local/bin</code> ומוסיף פריט לתפריט. אפשר גם להריץ את <code dir="ltr">./webtop-native</code> מהתיקייה שחולצה, בלי להתקין.
 
 ## ערכות נושא
 
 האפליקציה נפתחת ב-Normal. לחצו על כפתור הלוגו בפינת הדף כדי לפתוח את ההגדרות. משם אפשר לעבור ל-Glass, לבחור טפט, ולהפעיל את מונה ה-FPS או ה-ping. Glass שומר על הפריסה של WebTop ומשנה רק צבעים. טשטוש הוא אופציונלי כי במחשבים ניידים מסוימים הוא איטי יותר.
 
-ב-Windows, ב-About שבלוח הזה יש Copy debug log. היומן נשמר ב-`%LOCALAPPDATA%\WebTopNative\log.txt`. הוא רושם רק פעולות של הגדרות. הוא לא שומר שמות, ציונים או טקסט מהדף.
+ב-Windows, ב-About שבלוח הזה יש Copy debug log. היומן נשמר ב-<code dir="ltr">%LOCALAPPDATA%\WebTopNative\log.txt</code>. הוא רושם רק פעולות של הגדרות. הוא לא שומר שמות, ציונים או טקסט מהדף.
 
 אם הדף עדיין לא נטען, Settings בתפריט המגש עדיין פותח חלון רגיל.
 
@@ -101,9 +104,9 @@ dotnet build windows/WebTopNative.csproj -c Release
 
 </div>
 
-קובץ ה-exe נוצר ב-`windows/bin/Release/net48/`.
+קובץ ה-exe נוצר ב-<code dir="ltr">windows/bin/Release/net48/</code>.
 
-Linux: התקינו את החבילות למעלה, ואז הריצו `python3 linux/webtop-native`.
+Linux: התקינו את החבילות למעלה, ואז הריצו <code dir="ltr">python3 linux/webtop-native</code>.
 
 ## New GUI beta ונתוני בית הספר
 

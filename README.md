@@ -1,5 +1,8 @@
-<p align="center">
-  English | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.he.md">עברית</a>
+<p align="center" dir="ltr">
+  <span dir="ltr">English</span> |
+  <span dir="ltr"><a href="README.ru.md">Русский</a></span> |
+  <span dir="ltr"><a href="README.ar.md">العربية</a></span> |
+  <span dir="ltr"><a href="README.he.md">עברית</a></span>
 </p>
 
 <p align="center">
@@ -23,11 +26,11 @@
 </p>
 
 <p align="center">
-  <a href="assets/video/webtop-native-promo-en.mp4"><img src="assets/video/webtop-native-promo-en.webp" alt="WebTop Native promo video preview" width="720"></a>
+  <a href="https://github.com/Dan5ro2282/webtop-native/raw/main/assets/video/webtop-native-promo-en.mp4"><img src="assets/video/webtop-native-promo-en.webp" alt="WebTop Native promo video preview" width="720"></a>
 </p>
 
 <p align="center">
-  <a href="assets/video/webtop-native-promo-en.mp4">Watch the full video with sound</a>
+  <a href="https://github.com/Dan5ro2282/webtop-native/raw/main/assets/video/webtop-native-promo-en.mp4">Watch the full video with sound</a>
 </p>
 
 ## Why

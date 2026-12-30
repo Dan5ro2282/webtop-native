@@ -1,7 +1,10 @@
 <div dir="rtl">
 
 <p align="center" dir="ltr">
-  <a href="README.md">English</a> | <a href="README.ru.md">Русский</a> | العربية | <a href="README.he.md">עברית</a>
+  <span dir="ltr"><a href="README.md">English</a></span> |
+  <span dir="ltr"><a href="README.ru.md">Русский</a></span> |
+  <span dir="ltr">العربية</span> |
+  <span dir="ltr"><a href="README.he.md">עברית</a></span>
 </p>
 
 <p align="center">
@@ -25,11 +28,11 @@
 </p>
 
 <p align="center">
-  <a href="assets/video/webtop-native-promo-ar.mp4"><img src="assets/video/webtop-native-promo-ar.webp" alt="معاينة فيديو WebTop Native" width="720"></a>
+  <a href="https://github.com/Dan5ro2282/webtop-native/raw/main/assets/video/webtop-native-promo-ar.mp4"><img src="assets/video/webtop-native-promo-ar.webp" alt="معاينة فيديو WebTop Native" width="720"></a>
 </p>
 
 <p align="center">
-  <a href="assets/video/webtop-native-promo-ar.mp4">شاهد الفيديو كاملًا مع الصوت</a>
+  <a href="https://github.com/Dan5ro2282/webtop-native/raw/main/assets/video/webtop-native-promo-ar.mp4">شاهد الفيديو كاملًا مع الصوت</a>
 </p>
 
 ## لماذا
@@ -55,8 +58,8 @@ WebTop يعمل فقط في المتصفح. أردته تطبيقًا عاديً
 
 ### Windows
 
-1. نزّل `WebTopNative-Windows-x64.zip` وفك الضغط عنه.
-2. شغّل `WebTopNative.exe`.
+1. نزّل <code dir="ltr">WebTopNative-Windows-x64.zip</code> وفك الضغط عنه.
+2. شغّل <code dir="ltr">WebTopNative.exe</code>.
 
 Windows 10 و11 يتضمّنان WebView2 على معظم الأجهزة. إذا قال التطبيق إنه غير موجود، ثبّته من [صفحة WebView2 لدى Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/).
 
@@ -75,13 +78,13 @@ cd WebTopNative-Linux
 
 </div>
 
-ينسخ التطبيق إلى `~/.local/bin` ويضيف عنصرًا إلى القائمة. يمكنك أيضًا تشغيل `./webtop-native` من المجلد بعد فك الضغط دون تثبيت.
+ينسخ التطبيق إلى <code dir="ltr">~/.local/bin</code> ويضيف عنصرًا إلى القائمة. يمكنك أيضًا تشغيل <code dir="ltr">./webtop-native</code> من المجلد بعد فك الضغط دون تثبيت.
 
 ## السمات
 
 يبدأ التطبيق بتصميم Normal. اضغط زر الشعار في زاوية الصفحة لفتح الإعدادات. من هناك يمكنك التبديل إلى Glass، واختيار خلفية، وتشغيل عدّاد FPS أو ping. يحافظ Glass على تخطيط WebTop ويغيّر الألوان فقط. التمويه اختياري لأنه أبطأ على بعض الحواسيب المحمولة.
 
-على Windows، يوجد في About داخل تلك اللوحة زر Copy debug log. يُحفظ السجل في `%LOCALAPPDATA%\WebTopNative\log.txt`. يسجّل إجراءات الإعدادات فقط. لا يحفظ الأسماء ولا الدرجات ولا نص الصفحة.
+على Windows، يوجد في About داخل تلك اللوحة زر Copy debug log. يُحفظ السجل في <code dir="ltr">%LOCALAPPDATA%\WebTopNative\log.txt</code>. يسجّل إجراءات الإعدادات فقط. لا يحفظ الأسماء ولا الدرجات ولا نص الصفحة.
 
 إذا لم تُحمَّل الصفحة بعد، فإن Settings في قائمة علبة النظام ما زال يفتح نافذة عادية.
 
@@ -101,9 +104,9 @@ dotnet build windows/WebTopNative.csproj -c Release
 
 </div>
 
-يظهر ملف exe في `windows/bin/Release/net48/`.
+يظهر ملف exe في <code dir="ltr">windows/bin/Release/net48/</code>.
 
-Linux: ثبّت الحزم أعلاه، ثم شغّل `python3 linux/webtop-native`.
+Linux: ثبّت الحزم أعلاه، ثم شغّل <code dir="ltr">python3 linux/webtop-native</code>.
 
 ## New GUI beta وبيانات المدرسة
 
