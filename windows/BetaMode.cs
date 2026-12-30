@@ -159,6 +159,7 @@ namespace WebTopNative
         }
 
         private bool _betaWaitLogin;
+        private bool _betaRetryPending;
 
         private bool IsWebTopPage()
         {
@@ -172,7 +173,7 @@ namespace WebTopNative
         private async System.Threading.Tasks.Task RefreshBetaAsync(bool force, int weekDelta = 0)
         {
             if (_webView.CoreWebView2 == null) return;
-            if (_betaLoading) return;
+            if (_betaLoading || _betaRetryPending) return;
             if (!force && (DateTime.UtcNow - _betaFetched).TotalMinutes < 5 && !string.IsNullOrEmpty(_betaJson))
             {
                 await PushBetaStateAsync("ready");
@@ -295,6 +296,7 @@ namespace WebTopNative
                 _betaStatus = "loading";
                 await PushBetaStateAsync("loading");
                 var delay = 2000 * _betaRetries;
+                _betaRetryPending = true;
                 _ = RetryBetaAsync(delay);
                 return;
             }
@@ -314,6 +316,7 @@ namespace WebTopNative
         private async System.Threading.Tasks.Task RetryBetaAsync(int delay)
         {
             await System.Threading.Tasks.Task.Delay(delay);
+            _betaRetryPending = false;
             if (_settings.BetaGui) await RefreshBetaAsync(true);
         }
 
@@ -388,9 +391,7 @@ namespace WebTopNative
             if (_webView.CoreWebView2 == null) return;
             var reqId = MessageProtocol.ReadString(json, "reqId");
             var path = MessageProtocol.ReadString(json, "path");
-            var body = "{}";
-            var marker = json.IndexOf("\"body\":", StringComparison.Ordinal);
-            if (marker >= 0) body = json.Substring(marker + 7).Trim().TrimEnd('}');
+            var body = WebTopApi.BodyFromApiRequest(json);
             try
             {
                 var cookie = await _api.CookieHeaderAsync(_webView.CoreWebView2);

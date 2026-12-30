@@ -128,7 +128,10 @@ namespace WebTopNative
                     request.Headers.TryAddWithoutValidation("Cookie", cookie);
                 }
 
-                request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+                var bytes = new UTF8Encoding(false).GetBytes(payload ?? "");
+                var content = new ByteArrayContent(bytes);
+                content.Headers.TryAddWithoutValidation("Content-Type", "application/json; charset=utf-8");
+                request.Content = content;
                 using (var response = await _client.SendAsync(request).ConfigureAwait(false))
                 {
                     var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -155,6 +158,39 @@ namespace WebTopNative
             catch { parsed = null; }
             var blocked = status == 403 && parsed == null;
             return new ApiCall { Status = status, Blocked = blocked, Envelope = parsed };
+        }
+
+        public static string BodyFromApiRequest(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return "{}";
+            var marker = json.IndexOf("\"body\":", StringComparison.Ordinal);
+            if (marker < 0) return "{}";
+            var i = marker + 7;
+            while (i < json.Length && char.IsWhiteSpace(json[i])) i++;
+            if (i >= json.Length) return "{}";
+            var start = i;
+            var depth = 0;
+            var inString = false;
+            for (; i < json.Length; i++)
+            {
+                var c = json[i];
+                if (inString)
+                {
+                    if (c == '\\') i++;
+                    else if (c == '"') inString = false;
+                    continue;
+                }
+
+                if (c == '"') inString = true;
+                else if (c == '{' || c == '[') depth++;
+                else if (c == '}' || c == ']')
+                {
+                    depth--;
+                    if (depth == 0) return json.Substring(start, i - start + 1);
+                }
+            }
+
+            return "{}";
         }
 
         public string Serialize(object value) => _json.Serialize(value);

@@ -58,9 +58,17 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, html, "text/html; charset=utf-8")
 
     def do_POST(self) -> None:
+        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
+        raw = self.rfile.read(length) if length else b""
+        if content_type != "application/json" or not raw or raw.startswith(b"\xef\xbb\xbf"):
+            self._send(400, b'{"title":"invalid request"}', "application/json")
+            return
+        try:
+            json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._send(400, b'{"title":"invalid json"}', "application/json")
+            return
         payload = RESPONSES.get(self.path.split("?", 1)[0], {"status": False, "errorDescription": "missing"})
         self._send(200, json.dumps(payload).encode("utf-8"), "application/json")
 

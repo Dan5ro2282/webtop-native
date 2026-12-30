@@ -466,7 +466,7 @@ namespace WebTopNative
                     return;
                 }
 
-                DebugLog.Write("received " + message.Type);
+                if (message.Type != "fps") DebugLog.Write("received " + message.Type);
                 if (message.Type == "fps")
                 {
                     _lastFps = message.Fps;
@@ -1120,8 +1120,9 @@ namespace WebTopNative
 
             if (message.Type == "testNotify")
             {
-                _notify?.Show("WebTop Native", "This is a test notification.");
                 DebugLog.Write("testNotify");
+                var notify = _notify;
+                _ = System.Threading.Tasks.Task.Run(() => notify?.Show("WebTop Native", "This is a test notification."));
                 return;
             }
 
