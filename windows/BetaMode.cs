@@ -94,7 +94,7 @@ namespace WebTopNative
                     else _ = RefreshBetaAsync(false);
                 }
                 else if (type == "refresh") _ = RefreshBetaAsync(true);
-                else if (type == "classic") SetBetaMode(false);
+                else if (type == "classic") SetBetaMode(false, force: true);
                 else if (type == "lang")
                 {
                     _settings.UiLanguage = MessageProtocol.ReadString(json, "lang");
@@ -130,12 +130,16 @@ namespace WebTopNative
 
         private DateTime _betaToggleAt = DateTime.MinValue;
 
-        private void SetBetaMode(bool on)
+        private void SetBetaMode(bool on, bool force = false)
         {
-            if ((DateTime.UtcNow - _betaToggleAt).TotalMilliseconds < 400) return;
+            // The debounce only stops a double toggle (page key handler plus
+            // ProcessCmdKey). An explicit on/off from the settings checkbox
+            // or the classic button must always apply.
+            if (!force && (DateTime.UtcNow - _betaToggleAt).TotalMilliseconds < 400) return;
             _betaToggleAt = DateTime.UtcNow;
             _settings.BetaGui = on;
             _settings.Save(_settingsFile);
+            if (on && _betaView?.CoreWebView2 == null) _ = StartBetaViewAsync();
             ApplyBetaVisibility();
             _ = PushHostStateAsync();
             if (on) _ = RefreshBetaAsync(false);
@@ -148,6 +152,8 @@ namespace WebTopNative
             _betaView.Visible = _settings.BetaGui;
             _webView.Visible = !_settings.BetaGui;
             if (_settings.BetaGui) _betaView.BringToFront();
+            else _webView.BringToFront();
+            LayoutViews();
         }
 
         private int _weekIndex;
@@ -527,7 +533,7 @@ namespace WebTopNative
         private void OpenClassicPage(string path)
         {
             if (string.IsNullOrEmpty(path) || path[0] != '/' || path.IndexOf("..", StringComparison.Ordinal) >= 0) path = "/";
-            SetBetaMode(false);
+            SetBetaMode(false, force: true);
             _webView.CoreWebView2?.Navigate("https://webtop.smartschool.co.il" + path);
         }
 

@@ -108,6 +108,11 @@ def shadow(page, selector: str):
 
 def main() -> int:
     failures: list[str] = []
+    linux = (ROOT / "linux" / "webtop-native").read_text(encoding="utf-8")
+    classic = linux.split('if kind == "panelReady":', 1)[-1]
+    for needed in ('kind == "toggleBeta"', 'kind == "betaGui"'):
+        if needed not in classic:
+            failures.append("linux classic handler missing %s" % needed)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 1100, "height": 760})
@@ -134,10 +139,39 @@ def main() -> int:
         if shadow(page, "button.btn svg").count() != 1:
             failures.append("logo button is missing the app svg")
 
+        # The round button opens settings. It must work even when the page
+        # swallows clicks in a document capture handler.
+        page.evaluate(
+            "() => { window.__swallowClicks = (e) => e.stopPropagation();"
+            " document.addEventListener('click', window.__swallowClicks, true); }"
+        )
         button.click()
+        page.evaluate(
+            "() => document.removeEventListener('click', window.__swallowClicks, true)"
+        )
         panel = shadow(page, ".panel")
         if "open" not in (panel.get_attribute("class") or ""):
             failures.append("settings panel did not open")
+
+        # The transition inside settings: the open button and the checkbox
+        # both post betaGui enabled.
+        shadow(page, "#openBeta").click()
+        beta_msgs = [
+            item for item in page.evaluate("() => window.__hostMessages")
+            if item.get("type") == "betaGui"
+        ]
+        if not beta_msgs or beta_msgs[-1].get("enabled") is not True:
+            failures.append("open beta button did not post betaGui: %s" % beta_msgs)
+        page.evaluate("() => window.__webtopNativeOpenPanel()")
+        shadow(page, "#betaGui").uncheck()
+        shadow(page, "#betaGui").check()
+        beta_msgs = [
+            item for item in page.evaluate("() => window.__hostMessages")
+            if item.get("type") == "betaGui"
+        ]
+        if not beta_msgs or beta_msgs[-1].get("enabled") is not True:
+            failures.append("beta checkbox did not post betaGui: %s" % beta_msgs)
+        shadow(page, "#betaGui").uncheck()
 
         shadow(page, "#design").select_option("glass")
         page.wait_for_function("() => document.documentElement.classList.contains('wt-glass')")
@@ -195,7 +229,7 @@ def main() -> int:
         shadow(page, "#design").select_option("glass")
         page.wait_for_timeout(200)
         if "open" not in (panel.get_attribute("class") or ""):
-            button.click()
+            page.evaluate("() => window.__webtopNativeOpenPanel()")
         page.screenshot(path=str(artifacts / "mock-settings-panel.png"))
         browser.close()
 

@@ -62,6 +62,16 @@ namespace WebTopNative.Tests
         }
 
         [Fact]
+        public void ParsesBetaGuiTransitionFromSettings()
+        {
+            var json = MessageProtocol.Unwrap(null, "{\"type\":\"betaGui\",\"enabled\":true}");
+            var message = MessageProtocol.Parse(json);
+            Assert.NotNull(message);
+            Assert.Equal("betaGui", message!.Type);
+            Assert.True(MessageProtocol.ReadBool(message.Raw, "enabled", false));
+        }
+
+        [Fact]
         public void FpsMessageIsNotTreatedAsSettings()
         {
             var message = MessageProtocol.Parse("{\"type\":\"fps\",\"fps\":58,\"worstMs\":22.5,\"low1Ms\":19}");

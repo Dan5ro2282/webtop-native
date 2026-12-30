@@ -316,10 +316,16 @@ class WebTopWindow(Gtk.Window):
         self.set_titlebar(header)
 
         self.stack = Gtk.Stack()
+        self.stack.set_hexpand(True)
+        self.stack.set_vexpand(True)
+        self.webview.set_hexpand(True)
+        self.webview.set_vexpand(True)
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.stack.add_named(self.webview, "page")
         beta_path = os.path.join(find_shared_root(), "beta", "index.html")
         self.beta = WebKit2.WebView.new_with_context(self.context)
+        self.beta.set_hexpand(True)
+        self.beta.set_vexpand(True)
         try:
             self.beta.get_user_content_manager().register_script_message_handler("webtop")
             self.beta.get_user_content_manager().connect("script-message-received::webtop", self._on_beta_message)
@@ -470,8 +476,10 @@ class WebTopWindow(Gtk.Window):
         if now - getattr(self, "_beta_toggle_at", 0) < 0.4:
             return
         self._beta_toggle_at = now
-        enabled = not bool(self.settings.get("betaGui"))
-        self.settings["betaGui"] = enabled
+        self.set_beta(not bool(self.settings.get("betaGui")))
+
+    def set_beta(self, enabled: bool) -> None:
+        self.settings["betaGui"] = bool(enabled)
         save_settings(self.settings)
         self.stack.set_visible_child_name("beta" if enabled else "page")
         if enabled:
@@ -947,6 +955,21 @@ class WebTopWindow(Gtk.Window):
             self.apply_theme()
             self._push_panel_state()
             return
+        if kind == "toggleBeta":
+            self.toggle_beta()
+            self._push_panel_state()
+            return
+        if kind == "betaGui":
+            self.set_beta(bool(message.get("enabled")))
+            self._push_panel_state()
+            return
+        if kind == "recordApi":
+            self.settings["recordApiMap"] = bool(message.get("enabled"))
+            save_settings(self.settings)
+            flag = "true" if self.settings.get("recordApiMap") else "false"
+            self._run_js("window.__wtnApiSetRecord && window.__wtnApiSetRecord(" + flag + ");")
+            self._push_panel_state()
+            return
         if kind == "settings":
             self.settings["themeEnabled"] = bool(message.get("themeEnabled"))
             self.settings["blurEnabled"] = bool(message.get("blurEnabled"))
@@ -1024,6 +1047,8 @@ class WebTopWindow(Gtk.Window):
             "blurEnabled": bool(self.settings.get("blurEnabled", False)),
             "showFps": bool(self.settings.get("showFps", False)),
             "showPing": bool(self.settings.get("showPing", False)),
+            "betaGui": bool(self.settings.get("betaGui", False)),
+            "recordApi": bool(self.settings.get("recordApiMap", False)),
             "type": "state",
             "seq": int(self.settings.get("_seq", 0)) + 1,
             "version": APP_VERSION,
@@ -1054,6 +1079,9 @@ class WebTopWindow(Gtk.Window):
                 width = max(1, self.get_size()[0])
                 zoom = min(1.0, max(0.5, width / 1280.0))
             self.webview.set_zoom_level(zoom)
+            beta = getattr(self, "beta", None)
+            if beta is not None:
+                beta.set_zoom_level(zoom)
         except Exception:
             pass
 

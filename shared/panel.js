@@ -160,6 +160,8 @@
     var badge = el("div", { className: "badge" });
     panel.appendChild(el("h2", null, "WebTop Native"));
     var beta = addCheck("betaGui", "New GUI beta test");
+    var openBeta = el("button", { className: "act", type: "button", id: "openBeta" }, "Open New GUI beta test");
+    panel.appendChild(openBeta);
     var recordApi = addCheck("recordApi", "Record API map");
 
     function addCheck(id, label) {
@@ -281,8 +283,26 @@
       });
     }
 
-    on(button, "click", function () {
+    function togglePanel(event) {
+      if (event) {
+        if (event.__wtnPanelClick) return;
+        event.__wtnPanelClick = true;
+        event.preventDefault();
+        event.stopPropagation();
+      }
       panel.classList.toggle("open");
+    }
+    on(button, "click", togglePanel);
+    // The page can swallow clicks in a capture handler before they reach the
+    // button, so take the click at the window first when it hits the button.
+    nativeAdd.call(window, "click", function (event) {
+      var path = event.composedPath ? event.composedPath() : [];
+      if (path.indexOf(button) >= 0) togglePanel(event);
+    }, true);
+    on(openBeta, "click", function () {
+      beta.checked = true;
+      panel.classList.remove("open");
+      post({ type: "betaGui", enabled: true });
     });
     [design, wallpaper, opacity, blur, fps, ping, notify, tray, auto, sound].forEach(function (node) {
       on(node, "change", sendSettings);

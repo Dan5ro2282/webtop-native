@@ -87,7 +87,9 @@ namespace WebTopNative
             InitBetaView();
 
             RestoreWindowState();
+            LayoutViews();
             HandleCreated += (_, __) => NativeChrome.Apply(this);
+            Shown += (_, __) => LayoutViews();
             Load += async (_, __) => await StartAsync();
             FormClosing += OnFormClosing;
             Resize += (_, __) =>
@@ -98,8 +100,21 @@ namespace WebTopNative
                     return;
                 }
 
+                LayoutViews();
                 ApplyZoom();
             };
+        }
+
+        // All three views are Dock=Fill, but a WebView2 that was hidden or
+        // created before the form was shown can keep a stale size and leave
+        // empty space around the page. Pin every view to the client area.
+        internal void LayoutViews()
+        {
+            var bounds = ClientRectangle;
+            if (bounds.Width <= 0 || bounds.Height <= 0) return;
+            _webView.Bounds = bounds;
+            _errorPanel.Bounds = bounds;
+            if (_betaView != null) _betaView.Bounds = bounds;
         }
 
         private MenuStrip BuildMenu()
@@ -642,6 +657,7 @@ namespace WebTopNative
             _showingError = true;
             _errorPanel.Visible = true;
             _errorPanel.BringToFront();
+            LayoutViews();
             Text = "WebTop Native";
         }
 
@@ -649,7 +665,8 @@ namespace WebTopNative
         {
             _showingError = false;
             _errorPanel.Visible = false;
-            _webView.BringToFront();
+            ApplyBetaVisibility();
+            LayoutViews();
         }
 
         private void ShowRuntimeMissing()
@@ -839,9 +856,11 @@ namespace WebTopNative
         {
             try
             {
-                _webView.ZoomFactor = _settings.ManualZoom
+                var zoom = _settings.ManualZoom
                     ? _settings.ZoomPercent / 100.0
                     : CurrentAutoZoom();
+                _webView.ZoomFactor = zoom;
+                if (_betaView != null) _betaView.ZoomFactor = zoom;
             }
             catch { }
         }
@@ -1046,7 +1065,7 @@ namespace WebTopNative
         {
             if (message.Type == "betaGui")
             {
-                SetBetaMode(MessageProtocol.ReadBool(message.Raw, "enabled", false));
+                SetBetaMode(MessageProtocol.ReadBool(message.Raw, "enabled", false), force: true);
                 _ = PushHostStateAsync();
                 return;
             }
