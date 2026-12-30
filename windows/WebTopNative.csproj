@@ -14,9 +14,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
-    <Version>1.0.0</Version>
-    <FileVersion>1.0.0.0</FileVersion>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <Version>1.1.0</Version>
+    <FileVersion>1.1.0.0</FileVersion>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
     <Company>Daniel Krasnov</Company>
     <Product>WebTop Native</Product>
     <Description>Desktop client for WebTop SmartSchool</Description>
@@ -47,6 +47,8 @@
     <None Include="..\shared\fps.js" Link="shared\fps.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\glass.js" Link="shared\glass.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\panel.js" Link="shared\panel.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\shared\api\client.js" Link="shared\api\client.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\shared\beta\*" Link="shared\beta\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\shared\wallpapers\*.jpg" Link="shared\wallpapers\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

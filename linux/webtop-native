@@ -292,11 +292,24 @@ class WebTopWindow(Gtk.Window):
         settings_btn = Gtk.Button(label="Settings")
         settings_btn.connect("clicked", lambda *_: self.open_settings())
         header.pack_end(settings_btn)
+        beta_btn = Gtk.Button(label="New GUI beta test")
+        beta_btn.connect("clicked", lambda *_: self.toggle_beta())
+        header.pack_end(beta_btn)
         self.set_titlebar(header)
 
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.stack.add_named(self.webview, "page")
+        beta_path = os.path.join(find_shared_root(), "beta", "index.html")
+        self.beta = WebKit2.WebView.new_with_context(self.context)
+        try:
+            self.beta.get_user_content_manager().register_script_message_handler("webtop")
+            self.beta.get_user_content_manager().connect("script-message-received::webtop", self._on_beta_message)
+        except Exception:
+            pass
+        if os.path.isfile(beta_path):
+            self.beta.load_uri("file://" + os.path.abspath(beta_path))
+        self.stack.add_named(self.beta, "beta")
         self.stack.add_named(self._build_error_page(), "error")
         self.add(self.stack)
 
@@ -306,6 +319,8 @@ class WebTopWindow(Gtk.Window):
         self.webview.connect("load-failed", self._on_load_failed)
         self.webview.connect("load-changed", self._on_load_changed)
         self.connect("key-press-event", self._on_key)
+        if self.settings.get("betaGui"):
+            self.stack.set_visible_child_name("beta")
         self.connect("delete-event", self._on_delete)
         self.connect("configure-event", self._on_configure)
 
@@ -320,7 +335,7 @@ class WebTopWindow(Gtk.Window):
             manager.connect("script-message-received::webtop", self._on_page_message)
         except Exception:
             pass
-        source = read_shared("glass.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js") + "\n" + read_shared("panel.js")
+        source = read_shared("glass.js") + "\n" + read_shared("notify.js") + "\n" + read_shared("fps.js") + "\n" + read_shared("api/client.js") + "\n" + read_shared("panel.js")
         if source.strip():
             script = WebKit2.UserScript.new(
                 source,
@@ -339,6 +354,64 @@ class WebTopWindow(Gtk.Window):
                 self.webview.evaluate_javascript(script, -1, None, None, None, None, None)
             except Exception:
                 pass
+
+    def toggle_beta(self) -> None:
+        enabled = not bool(self.settings.get("betaGui"))
+        self.settings["betaGui"] = enabled
+        save_settings(self.settings)
+        self.stack.set_visible_child_name("beta" if enabled else "page")
+        if enabled:
+            self._refresh_beta()
+
+    def _on_beta_message(self, _manager, js_result) -> None:
+        try:
+            message = json.loads(js_result.get_js_value().to_string())
+        except Exception:
+            return
+        kind = message.get("type") if isinstance(message, dict) else ""
+        if kind == "classic":
+            self.settings["betaGui"] = False
+            save_settings(self.settings)
+            self.stack.set_visible_child_name("page")
+        elif kind in ("betaReady", "refresh"):
+            self._refresh_beta()
+        elif kind == "lang":
+            self.settings["uiLanguage"] = message.get("lang") or "ru"
+            save_settings(self.settings)
+            self._refresh_beta()
+
+    def _refresh_beta(self) -> None:
+        def done(_webview, result, _data) -> None:
+            try:
+                raw = result.get_js_value().to_string()
+            except Exception:
+                raw = ""
+            cache = os.path.join(DATA_DIR, "beta-cache.json")
+            if raw and raw != "null":
+                try:
+                    os.makedirs(DATA_DIR, exist_ok=True)
+                    with open(cache, "w", encoding="utf-8") as fh:
+                        fh.write(raw)
+                except OSError:
+                    pass
+            elif os.path.isfile(cache):
+                with open(cache, encoding="utf-8") as fh:
+                    raw = fh.read()
+            lang = self.settings.get("uiLanguage") or "ru"
+            glass = "true" if self.settings.get("themeEnabled") else "false"
+            payload = raw if raw and raw != "null" else "null"
+            script = "window.__wtnBetaApply && window.__wtnBetaApply({status:%s, lang:%s, glass:%s, data:%s});" % (
+                json.dumps("ready" if payload != "null" else "error"),
+                json.dumps(lang),
+                glass,
+                payload,
+            )
+            self.beta.run_javascript(script, None, None, None)
+
+        try:
+            self.webview.run_javascript("window.__wtnApiLoad ? window.__wtnApiLoad() : null", None, done, None)
+        except Exception:
+            pass
 
     def _on_page_message(self, _manager, js_result) -> None:
         try:
@@ -431,7 +504,7 @@ class WebTopWindow(Gtk.Window):
             "showPing": bool(self.settings.get("showPing", False)),
             "type": "state",
             "seq": int(self.settings.get("_seq", 0)) + 1,
-            "version": "1.0.0",
+            "version": "1.1.0",
         }
         self.settings["_seq"] = int(payload["seq"])
         self._run_js(
@@ -575,6 +648,10 @@ class WebTopWindow(Gtk.Window):
         ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
         alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
 
+        shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+        if ctrl and shift and key in (Gdk.KEY_b, Gdk.KEY_B):
+            self.toggle_beta()
+            return True
         if key == Gdk.KEY_F5 or (ctrl and key in (Gdk.KEY_r, Gdk.KEY_R)):
             if self.stack.get_visible_child_name() == "error":
                 self._retry()
@@ -653,7 +730,7 @@ class WebTopWindow(Gtk.Window):
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             tag = str(data.get("tag_name") or "").lstrip("vV")
-            if tag and tag != "1.0.0":
+            if tag and tag != "1.1.0":
                 dialog = Gtk.MessageDialog(
                     transient_for=self,
                     flags=0,

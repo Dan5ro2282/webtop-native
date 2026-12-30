@@ -9,7 +9,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace WebTopNative
 {
-    internal sealed class MainForm : Form
+    internal sealed partial class MainForm : Form
     {
         private readonly WebView2 _webView;
         private readonly Panel _errorPanel;
@@ -72,13 +72,18 @@ namespace WebTopNative
 
             _errorPanel = BuildErrorPanel();
             _overlay = new Label { Visible = false };
-            _pollTimer = new Timer { Interval = 180000 };
-            _pollTimer.Tick += async (_, __) => await PollCountsAsync();
+            _pollTimer = new Timer { Interval = 300000 };
+            _pollTimer.Tick += async (_, __) =>
+            {
+                await PollCountsAsync();
+                await RefreshBetaAsync(false);
+            };
             _pingTimer = new Timer { Interval = 5000 };
             _pingTimer.Tick += async (_, __) => await MeasurePingAsync();
 
             Controls.Add(_webView);
             Controls.Add(_errorPanel);
+            InitBetaView();
 
             RestoreWindowState();
             HandleCreated += (_, __) => NativeChrome.Apply(this);
@@ -195,6 +200,7 @@ namespace WebTopNative
             _notify = new NotifyService(_settings, Icon);
             _notify.OpenRequested += (_, __) => RestoreFromTray();
             _notify.CheckNowRequested += async (_, __) => await PollCountsAsync(true);
+            _notify.BetaRequested += (_, __) => SetBetaMode(!_settings.BetaGui);
             _notify.SettingsRequested += (_, __) =>
             {
                 RestoreFromTray();
@@ -322,6 +328,7 @@ namespace WebTopNative
             core.NavigationCompleted += OnNavigationCompleted;
             core.DownloadStarting += (_, e) => { e.Handled = false; };
             core.WebMessageReceived += OnWebMessageReceived;
+            _ = StartBetaViewAsync();
             core.DOMContentLoaded += async (_, __) =>
             {
                 await ApplyThemeAsync();
@@ -972,6 +979,20 @@ namespace WebTopNative
 
         private void HandlePanelMessage(PageMessage message)
         {
+            if (message.Type == "betaGui")
+            {
+                SetBetaMode(MessageProtocol.ReadBool(message.Raw, "enabled", false));
+                return;
+            }
+
+            if (message.Type == "recordApi")
+            {
+                _settings.RecordApiMap = MessageProtocol.ReadBool(message.Raw, "enabled", false);
+                _settings.Save(_settingsFile);
+                _ = RefreshBetaAsync(true);
+                return;
+            }
+
             if (message.Type == "panelReady")
             {
                 _ = ApplyThemeAsync();

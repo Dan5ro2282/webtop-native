@@ -16,6 +16,7 @@ namespace WebTopNative
         public event EventHandler? CheckNowRequested;
         public event EventHandler? SettingsRequested;
         public event EventHandler? QuitRequested;
+        public event EventHandler? BetaRequested;
         public event EventHandler? NotificationActivated;
 
         public NotifyService(AppSettings settings, Icon? icon)
@@ -32,6 +33,7 @@ namespace WebTopNative
             menu.Items.Add("Open", null, (_, __) => OpenRequested?.Invoke(this, EventArgs.Empty));
             menu.Items.Add("Check now", null, (_, __) => CheckNowRequested?.Invoke(this, EventArgs.Empty));
             menu.Items.Add("Settings", null, (_, __) => SettingsRequested?.Invoke(this, EventArgs.Empty));
+            menu.Items.Add("New GUI beta test", null, (_, __) => BetaRequested?.Invoke(this, EventArgs.Empty));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit", null, (_, __) => QuitRequested?.Invoke(this, EventArgs.Empty));
             _tray.ContextMenuStrip = menu;

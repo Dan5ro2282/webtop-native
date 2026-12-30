@@ -25,6 +25,9 @@ namespace WebTopNative
         public int LastMailCount = -1;
         public int LastBellCount = -1;
         public bool LayoutFixApplied = false;
+        public bool BetaGui = false;
+        public bool RecordApiMap = false;
+        public string UiLanguage = "";
 
         public static AppSettings Load(string path)
         {
@@ -66,6 +69,15 @@ namespace WebTopNative
                             break;
                         case "layoutFix":
                             settings.LayoutFixApplied = value == "1";
+                            break;
+                        case "betaGui":
+                            settings.BetaGui = value == "1";
+                            break;
+                        case "recordApi":
+                            settings.RecordApiMap = value == "1";
+                            break;
+                        case "uiLanguage":
+                            settings.UiLanguage = value;
                             break;
                         case "wallpaper":
                             settings.Wallpaper = string.IsNullOrWhiteSpace(value) ? "lagoon" : value;
@@ -147,6 +159,9 @@ namespace WebTopNative
                 text.AppendLine("lastMail=" + LastMailCount.ToString(CultureInfo.InvariantCulture));
                 text.AppendLine("lastBell=" + LastBellCount.ToString(CultureInfo.InvariantCulture));
                 text.AppendLine("layoutFix=1");
+                text.AppendLine("betaGui=" + (BetaGui ? "1" : "0"));
+                text.AppendLine("recordApi=" + (RecordApiMap ? "1" : "0"));
+                text.AppendLine("uiLanguage=" + UiLanguage);
                 File.WriteAllText(path, text.ToString());
             }
             catch

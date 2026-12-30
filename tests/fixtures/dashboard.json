@@ -1,0 +1,24 @@
+{
+  "student": {
+    "firstName": "Test",
+    "lastName": "Student",
+    "classLabel": "8-2",
+    "school": "Sample School"
+  },
+  "schedule": [
+    { "time": "08:30", "subject": "Math", "room": "204" },
+    { "time": "09:30", "subject": "Physics", "room": "310" }
+  ],
+  "homework": [
+    { "subject": "Algebra", "text": "Exercises 4-6", "due": "Thu" }
+  ],
+  "messages": [
+    { "id": "1", "from": "Teacher", "subject": "Quiz moved", "unread": true }
+  ],
+  "grades": [
+    { "subject": "Math", "grade": "90" }
+  ],
+  "events": [
+    { "title": "Trip", "when": "Fri" }
+  ]
+}

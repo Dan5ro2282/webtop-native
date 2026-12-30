@@ -35,6 +35,7 @@ WebTop only works in a browser. I wanted it as a normal app for me and my classm
 - On Windows, the app can sit in the tray and notify you about new mail and alerts
 - On Windows, Settings can check for a new release and install it
 - Optional FPS and ping counters in the corner of the window
+- An optional New GUI beta test. It shows your own schedule, homework, messages, grades, and events in a separate page. Classic WebTop stays the default.
 
 ## Install
 
@@ -81,6 +82,12 @@ dotnet build windows/WebTopNative.csproj -c Release
 The exe lands in `windows/bin/Release/net48/`.
 
 Linux: install the packages above, then run `python3 linux/webtop-native`.
+
+## New GUI beta and the school data
+
+Classic WebTop is the normal view. New GUI beta test is off until you turn it on in settings, the tray menu, or with Ctrl+Shift+B. The beta page reads the same login you already used. It does not ask for a password, and it only reads your own data. If a card cannot load, you can open that part in classic WebTop.
+
+The beta interface can be shown in Russian, English, or Hebrew.
 
 ## Roadmap
 

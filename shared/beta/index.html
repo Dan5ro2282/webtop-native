@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebTop Native</title>
+  <link rel="stylesheet" href="beta.css">
+</head>
+<body>
+  <div class="wt-viewport" id="viewport">
+    <div class="wt-app">
+      <header class="wt-header">
+        <div class="wt-brand">
+          <div class="wt-brand-mark">W</div>
+          <div class="wt-brand-title">WebTop</div>
+          <div class="wt-brand-school" id="school"></div>
+          <span class="beta-badge" id="betaBadge">Beta</span>
+        </div>
+        <div class="wt-user">
+          <button type="button" class="classic-btn" id="classicBtn"></button>
+          <div class="wt-student">
+            <div class="wt-avatar" id="avatar"></div>
+            <span id="who"></span>
+          </div>
+        </div>
+      </header>
+      <div class="wt-body">
+        <nav class="wt-sidebar" id="nav"></nav>
+        <main class="wt-main" id="main"></main>
+      </div>
+    </div>
+    <button type="button" class="wtn-logo-btn" id="logoBtn" title="Settings" aria-label="Settings"></button>
+    <div class="wtn-panel" id="settingsPanel" hidden></div>
+  </div>
+  <script src="beta.js"></script>
+</body>
+</html>

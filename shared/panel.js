@@ -199,6 +199,8 @@
     var notify = addCheck("notify", "Notifications");
     var tray = addCheck("tray", "Keep running in tray");
     var auto = addCheck("auto", "Check for updates automatically");
+    var beta = addCheck("betaGui", "New GUI beta test");
+    var recordApi = addCheck("recordApi", "Record API map");
 
     var sound = el("select", { id: "sound" });
     [["notify", "Windows Notify"], ["ding", "Windows Ding"], ["chimes", "Chimes"], ["exclaim", "Exclamation"], ["asterisk", "Asterisk"], ["custom", "Custom wav"], ["silent", "Silent"]].forEach(function (pair) {
@@ -280,6 +282,8 @@
     [design, wallpaper, opacity, blur, fps, ping, notify, tray, auto, sound].forEach(function (node) {
       on(node, "change", sendSettings);
     });
+    on(beta, "change", function () { post({ type: "betaGui", enabled: beta.checked }); });
+    on(recordApi, "change", function () { post({ type: "recordApi", enabled: recordApi.checked }); });
     on(chooseImage, "click", function () { post({ type: "chooseImage" }); });
     on(chooseSound, "click", function () { post({ type: "chooseSound" }); });
     on(preview, "click", function () { post({ type: "previewSound" }); });
