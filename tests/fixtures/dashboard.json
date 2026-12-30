@@ -1,6 +1,11 @@
 {
   "updated": "2026-12-30 09:00",
-  "student": { "firstName": "Test", "lastName": "Student", "classLabel": "ח 2", "school": "Sample School" },
+  "student": { "firstName": "Test", "lastName": "Student", "classLabel": "ח׳2", "school": "Sample School" },
+  "weekStart": "2026-12-27",
+  "weekEnd": "2027-01-01",
+  "todaySchedule": [
+    { "date": "2026-12-30", "dayIndex": 4, "hour": 1, "time": "08:30-09:15", "subject": "Math", "teacher": "Cohen Dana", "room": "204", "changed": false }
+  ],
   "scheduleOk": true,
   "homeworkOk": true,
   "messagesOk": true,

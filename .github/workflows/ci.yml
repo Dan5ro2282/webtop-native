@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Protocol unit tests
+        run: dotnet test tests/MessageProtocol.Tests/MessageProtocol.Tests.csproj -c Release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: UI and parser tests
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python tests/panel_csp.py
+          python tests/panel_spa.py
+          python tests/panel_material.py
+          node tests/api_parse.mjs
+          python tests/beta_ui.py
+          python tests/api_bridge.py
+
+  linux:
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install GTK and WebKit
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 xvfb
+      - name: Linux smoke
+        run: python3 tests/smoke_linux.py
+        env:
+          WEBTOP_SMOKE_OUT: ${{ github.workspace }}/smoke-linux
+      - name: Package
+        run: |
+          mkdir -p dist/WebTopNative-Linux/shared
+          cp -a linux/. dist/WebTopNative-Linux/
+          cp -a shared/. dist/WebTopNative-Linux/shared/
+          chmod +x dist/WebTopNative-Linux/webtop-native dist/WebTopNative-Linux/install.sh
+          tar -czf WebTopNative-Linux.tar.gz -C dist WebTopNative-Linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-test-build
+          path: |
+            WebTopNative-Linux.tar.gz
+            smoke-linux/
+
+  windows:
+    needs: [test]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: |
+          dotnet build windows/WebTopNative.csproj -c Release
+          dotnet build windows/Updater/WebTopNative.Updater.csproj -c Release
+      - name: API client tests
+        run: dotnet test tests/ApiClient.Tests/ApiClient.Tests.csproj -c Release
+      - name: Windows smoke
+        shell: pwsh
+        env:
+          WEBTOP_SMOKE_OUT: ${{ github.workspace }}\smoke-windows
+        run: powershell -File tests/smoke_windows.ps1
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = @("windows/bin/Release/net48", "windows/bin/x64/Release/net48") | Where-Object { Test-Path (Join-Path $_ "WebTopNative.exe") } | Select-Object -First 1
+          $updater = @("windows/Updater/bin/Release/net48/WebTopNative.Updater.exe", "windows/Updater/bin/x64/Release/net48/WebTopNative.Updater.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          Copy-Item $updater (Join-Path $out "WebTopNative.Updater.exe") -Force
+          Compress-Archive -Path (Join-Path $out "*") -DestinationPath WebTopNative-Windows-x64.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-build
+          path: |
+            WebTopNative-Windows-x64.zip
+            smoke-windows/

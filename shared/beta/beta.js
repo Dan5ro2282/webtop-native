@@ -26,6 +26,11 @@
     if (isNaN(date.getTime())) return value;
     return date.toLocaleDateString(state.lang === "he" ? "he-IL" : state.lang === "ru" ? "ru-RU" : "en-GB");
   }
+  function fmtTime(value) {
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return value;
+    return date.toLocaleString(state.lang === "he" ? "he-IL" : state.lang === "ru" ? "ru-RU" : "en-GB", { dateStyle: "short", timeStyle: "short" });
+  }
   function todayLessons(rows) {
     var now = new Date();
     var iso = now.toISOString().slice(0, 10);
@@ -86,7 +91,10 @@
 
   function lessonNode(row) {
     var node = el("div", "lesson" + (row.changed ? " changed" : ""));
-    node.appendChild(el("div", "", (row.time ? row.time + " · " : "") + (row.subject || "")));
+    var line = el("div");
+    if (row.time) line.appendChild(el("span", "time-chip", String(row.time).split("-")[0]));
+    line.appendChild(document.createTextNode(row.subject || ""));
+    node.appendChild(line);
     node.appendChild(el("div", "meta", [row.teacher, row.room].filter(Boolean).join(" · ")));
     return node;
   }
@@ -96,7 +104,7 @@
     var problem = sectionState(data.scheduleOk);
     if (problem) { scheduleBody.appendChild(el("div", "meta", problem)); scheduleBody.appendChild(openClassic()); }
     else {
-      var today = todayLessons(data.schedule);
+      var today = (data.todaySchedule && data.todaySchedule.length) ? data.todaySchedule : todayLessons(data.schedule);
       if (!today.length) scheduleBody.appendChild(el("div", "meta", t("empty")));
       today.forEach(function (row) { scheduleBody.appendChild(lessonNode(row)); });
     }
@@ -120,6 +128,7 @@
     (data.messages || []).slice(0, 5).forEach(function (row) {
       var item = el("button", "msg");
       item.type = "button";
+      item.className = "msg";
       item.appendChild(el("div", "", row.from || ""));
       item.appendChild(el("div", "meta", row.subject || ""));
       item.addEventListener("click", function () { post({ type: "readMessage", id: row.id }); });
@@ -141,7 +150,8 @@
   }
 
   function renderSchedule(main, data) {
-    var bar = el("div", "wt-card");
+    var bar = el("div", "wt-card week-nav");
+    bar.appendChild(el("span", "meta", (data.weekStart || "") + " – " + (data.weekEnd || "")));
     var prev = el("button", "ghost", t("prev"));
     var next = el("button", "ghost", t("next"));
     prev.type = "button"; next.type = "button";
@@ -167,10 +177,17 @@
     var data = state.data || {};
     var student = data.student || {};
     var name = ((student.firstName || "") + " " + (student.lastName || "")).trim();
-    document.getElementById("who").textContent = name + (student.classLabel ? " · " + student.classLabel : "");
+    var who = document.getElementById("who");
+    who.textContent = name;
+    if (student.classLabel) {
+      who.appendChild(document.createTextNode(" · "));
+      var label = document.createElement("bdi");
+      label.textContent = student.classLabel;
+      who.appendChild(label);
+    }
     document.getElementById("avatar").textContent = name ? name.slice(0, 1) : "";
     document.getElementById("school").textContent = student.school || "";
-    document.getElementById("updated").textContent = data.updated ? t("updated") + " " + data.updated : "";
+    document.getElementById("updated").textContent = data.updated ? t("updated") + " " + fmtTime(data.updated) : "";
     if (state.message) {
       var detail = el("section", "wt-card detail");
       detail.appendChild(el("div", "wt-card-title", state.message.subject || ""));
@@ -233,6 +250,7 @@
     });
     var record = el("button", "ghost", t("record"));
     record.type = "button";
+    record.className = "ghost toggle";
     record.addEventListener("click", function () { post({ type: "recordApi", enabled: true }); });
     var save = el("button", "ghost", t("saveMap"));
     save.type = "button";
@@ -250,6 +268,12 @@
       if (data && (data.type === "betaState" || data.type === "messageBody")) window.__wtnBetaApply(data);
     });
   }
+  window.addEventListener("keydown", function (event) {
+    if (event.ctrlKey && event.shiftKey && (event.key === "B" || event.key === "b")) {
+      event.preventDefault();
+      post({ type: "toggleBeta" });
+    }
+  });
   render();
   post({ type: "betaReady" });
 })();

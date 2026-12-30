@@ -69,6 +69,9 @@ def main() -> int:
         page.screenshot(path=str(artifacts / "beta-week.png"))
         page.evaluate("() => window.__wtnBetaApply({type:'messageBody', subject:'Quiz moved', body:'The quiz is on Friday.'})")
         page.screenshot(path=str(artifacts / "beta-message.png"))
+        page.evaluate("(data) => window.__wtnBetaApply({status:'ready', lang:'ru', glass:false, data:data})", FIXTURE)
+        page.locator("#logoBtn").click()
+        page.screenshot(path=str(artifacts / "beta-settings.png"))
         browser.close()
 
     if failures:

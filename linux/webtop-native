@@ -25,7 +25,9 @@ from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2  # noqa: E402
 
 APP_ID = "webtop-native"
 APP_NAME = "WebTop Native"
-HOME_URL = "https://webtop.smartschool.co.il"
+HOME_URL = os.environ.get("WEBTOP_NATIVE_HOME") or "https://webtop.smartschool.co.il"
+TEST_MODE = os.environ.get("WEBTOP_NATIVE_TEST") == "1"
+API_ROOT = (os.environ.get("WEBTOP_NATIVE_API") or "https://webtopserver.smartschool.co.il").rstrip("/")
 DATA_DIR = os.path.join(os.path.expanduser("~"), ".local", "share", "webtop-native")
 STATE_FILE = os.path.join(DATA_DIR, "window-state.json")
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
@@ -48,6 +50,8 @@ def is_in_app_uri(uri: str | None) -> bool:
         return False
     host = (parsed.hostname or "").lower()
     if host_matches(host, "smartschool.co.il"):
+        return True
+    if TEST_MODE and host in ("127.0.0.1", "localhost"):
         return True
     if host_matches(host, "edu.gov.il") or host_matches(host, "education.gov.il"):
         return True
@@ -328,6 +332,8 @@ class WebTopWindow(Gtk.Window):
         self._restore_window_state()
         self.webview.load_uri(HOME_URL)
         GLib.timeout_add(2500, self._check_updates_once)
+        if TEST_MODE:
+            GLib.timeout_add(1500, self._start_test_beta)
 
     def _install_user_content(self) -> None:
         manager = self.webview.get_user_content_manager()
@@ -398,7 +404,18 @@ class WebTopWindow(Gtk.Window):
         )
         self.beta.run_javascript(script, None, None, None)
 
+    def _start_test_beta(self) -> bool:
+        if not self.settings.get("betaGui"):
+            self.toggle_beta()
+        return False
+
+    def _configure_transport(self) -> None:
+        root = json.dumps(API_ROOT)
+        host = "false"
+        self._run_js("window.__wtnHostTransport=%s; window.__wtnApiRoot=%s;" % (host, root))
+
     def _refresh_beta(self) -> None:
+        self._configure_transport()
         self._api_req = "linux-" + str(int(time.time() * 1000))
         week = getattr(self, "_week_index", 0)
         try:
@@ -424,6 +441,58 @@ class WebTopWindow(Gtk.Window):
         self._api_req = ""
         return False
 
+    def _host_api_request(self, message: dict) -> None:
+        req_id = message.get("reqId") or ""
+        path = message.get("path") or ""
+        body = json.dumps(message.get("body") or {}).encode("utf-8")
+        status = 0
+        text = ""
+        try:
+            request = urllib.request.Request(API_ROOT + path, data=body, method="POST")
+            request.add_header("Content-Type", "application/json; charset=utf-8")
+            request.add_header("Accept", "application/json")
+            request.add_header("Origin", "https://webtop.smartschool.co.il")
+            request.add_header("User-Agent", self.webview.get_settings().get_user_agent() or "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) WebTopNative/1.1.2 Safari/537.36")
+            with urllib.request.urlopen(request, timeout=25) as response:
+                status = response.status
+                text = response.read().decode("utf-8", "replace")
+        except Exception:
+            status = 0
+        script = "window.__wtnApiReply && window.__wtnApiReply(%s, %s, %s);" % (json.dumps(req_id), status, json.dumps(text))
+        self._run_js(script)
+
+    def _finish_test(self, data) -> None:
+        if not TEST_MODE:
+            return
+        result = os.environ.get("WEBTOP_NATIVE_RESULT")
+        shot = os.environ.get("WEBTOP_NATIVE_SHOT")
+        if result:
+            with open(result, "w", encoding="utf-8") as fh:
+                json.dump(data, fh)
+        if shot:
+            def _saved(webview, result_obj, _data) -> None:
+                try:
+                    surface = webview.get_snapshot_finish(result_obj)
+                    surface.write_to_png(shot)
+                except Exception as exc:
+                    try:
+                        with open(shot + ".error", "w", encoding="utf-8") as fh:
+                            fh.write(str(exc))
+                    except OSError:
+                        pass
+                Gtk.main_quit()
+            try:
+                self.stack.set_visible_child_name("beta")
+                self.beta.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE, None, _saved, None)
+                return
+            except Exception as exc:
+                try:
+                    with open(shot + ".error", "w", encoding="utf-8") as fh:
+                        fh.write(str(exc))
+                except OSError:
+                    pass
+        GLib.timeout_add(500, Gtk.main_quit)
+
     def _on_page_message(self, _manager, js_result) -> None:
         try:
             raw = js_result.get_js_value().to_string()
@@ -436,6 +505,9 @@ class WebTopWindow(Gtk.Window):
         if kind == "messageBody":
             script = "window.__wtnBetaApply && window.__wtnBetaApply(" + json.dumps(message) + ");"
             self.beta.run_javascript(script, None, None, None)
+            return
+        if kind == "apiRequest":
+            self._host_api_request(message)
             return
         if kind == "apiResult":
             if message.get("reqId") != getattr(self, "_api_req", ""):
@@ -458,6 +530,7 @@ class WebTopWindow(Gtk.Window):
                 except OSError:
                     pass
                 self._apply_beta("ready", data)
+                self._finish_test(data)
             else:
                 cache = os.path.join(DATA_DIR, "beta-cache.json")
                 if os.path.isfile(cache):
@@ -548,7 +621,7 @@ class WebTopWindow(Gtk.Window):
             "showPing": bool(self.settings.get("showPing", False)),
             "type": "state",
             "seq": int(self.settings.get("_seq", 0)) + 1,
-            "version": "1.1.1",
+            "version": "1.1.2",
         }
         self.settings["_seq"] = int(payload["seq"])
         self._run_js(
@@ -774,7 +847,7 @@ class WebTopWindow(Gtk.Window):
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             tag = str(data.get("tag_name") or "").lstrip("vV")
-            if tag and tag != "1.1.1":
+            if tag and tag != "1.1.2":
                 dialog = Gtk.MessageDialog(
                     transient_for=self,
                     flags=0,

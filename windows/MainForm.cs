@@ -75,7 +75,8 @@ namespace WebTopNative
             _pollTimer = new Timer { Interval = 300000 };
             _pollTimer.Tick += async (_, __) =>
             {
-                await RefreshBetaAsync(false);
+                if (_settings.BetaGui) await RefreshBetaAsync(false);
+                else await PollInboxAsync();
                 await PollCountsAsync();
             };
             _pingTimer = new Timer { Interval = 5000 };
@@ -232,6 +233,12 @@ namespace WebTopNative
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if (keyData == (Keys.Control | Keys.Shift | Keys.B))
+            {
+                SetBetaMode(!_settings.BetaGui);
+                return true;
+            }
+
             if (keyData == Keys.F5 || keyData == (Keys.Control | Keys.R))
             {
                 ReloadPage();
@@ -335,6 +342,7 @@ namespace WebTopNative
                 await SyncFpsProbeAsync();
                 await PushHostStateAsync();
                 await PollCountsAsync();
+                if (TestMode.Enabled) SetBetaMode(true);
             };
 
             ApplyZoom();
@@ -423,6 +431,27 @@ namespace WebTopNative
                 catch (ArgumentException) { asString = null; }
 
                 var json = MessageProtocol.Unwrap(asString, e.WebMessageAsJson);
+                if (MessageProtocol.ReadString(json, "type") == "apiProxy")
+                {
+                    CompleteProxy(json);
+                    return;
+                }
+                if (MessageProtocol.ReadString(json, "type") == "apiRequest")
+                {
+                    _ = HandleApiRequestAsync(json);
+                    return;
+                }
+                if (MessageProtocol.ReadString(json, "type") == "apiResult")
+                {
+                    CompleteApiResult(json);
+                    return;
+                }
+                if (MessageProtocol.ReadString(json, "type") == "toggleBeta")
+                {
+                    SetBetaMode(!_settings.BetaGui);
+                    return;
+                }
+
                 var message = MessageProtocol.Parse(json);
                 if (message == null)
                 {
@@ -554,7 +583,8 @@ namespace WebTopNative
         private void NavigateHome()
         {
             HideError();
-            _webView.CoreWebView2?.Navigate(AppHosts.HomeUrl);
+            var home = Environment.GetEnvironmentVariable("WEBTOP_NATIVE_HOME");
+            _webView.CoreWebView2?.Navigate(string.IsNullOrWhiteSpace(home) ? AppHosts.HomeUrl : home);
         }
 
         private void ReloadPage()
@@ -914,7 +944,9 @@ namespace WebTopNative
                 + "\"sound\":\"" + _settings.Sound + "\","
                 + "\"version\":\"" + UpdateService.CurrentVersion + "\","
                 + "\"fpsText\":\"" + fpsText + "\","
-                + "\"pingText\":\"" + pingText + "\""
+                + "\"pingText\":\"" + pingText + "\","
+                + "\"betaGui\":" + (_settings.BetaGui ? "true" : "false") + ","
+                + "\"recordApi\":" + (_settings.RecordApiMap ? "true" : "false")
                 + "}";
             try
             {
@@ -990,6 +1022,7 @@ namespace WebTopNative
             if (message.Type == "betaGui")
             {
                 SetBetaMode(MessageProtocol.ReadBool(message.Raw, "enabled", false));
+                _ = PushHostStateAsync();
                 return;
             }
 
@@ -1011,14 +1044,15 @@ namespace WebTopNative
 
             if (message.Type == "settings")
             {
-                _settings.ThemeEnabled = message.ThemeEnabled;
-                _settings.BlurEnabled = message.BlurEnabled;
-                _settings.ShowFps = message.ShowFps;
-                _settings.ShowPing = message.ShowPing;
-                _settings.NotificationsEnabled = message.NotificationsEnabled;
-                _settings.KeepRunningInTray = message.KeepRunningInTray;
-                _settings.CheckUpdatesAutomatically = message.CheckUpdatesAutomatically;
-                _settings.Opacity = message.Opacity;
+                var raw = message.Raw ?? "";
+                if (raw.IndexOf("\"themeEnabled\"", StringComparison.Ordinal) >= 0) _settings.ThemeEnabled = message.ThemeEnabled;
+                if (raw.IndexOf("\"blurEnabled\"", StringComparison.Ordinal) >= 0) _settings.BlurEnabled = message.BlurEnabled;
+                if (raw.IndexOf("\"showFps\"", StringComparison.Ordinal) >= 0) _settings.ShowFps = message.ShowFps;
+                if (raw.IndexOf("\"showPing\"", StringComparison.Ordinal) >= 0) _settings.ShowPing = message.ShowPing;
+                if (raw.IndexOf("\"notificationsEnabled\"", StringComparison.Ordinal) >= 0) _settings.NotificationsEnabled = message.NotificationsEnabled;
+                if (raw.IndexOf("\"keepRunningInTray\"", StringComparison.Ordinal) >= 0) _settings.KeepRunningInTray = message.KeepRunningInTray;
+                if (raw.IndexOf("\"checkUpdatesAutomatically\"", StringComparison.Ordinal) >= 0) _settings.CheckUpdatesAutomatically = message.CheckUpdatesAutomatically;
+                if (raw.IndexOf("\"opacity\"", StringComparison.Ordinal) >= 0) _settings.Opacity = message.Opacity;
                 if (!string.IsNullOrEmpty(message.Wallpaper)) _settings.Wallpaper = message.Wallpaper;
                 if (!string.IsNullOrEmpty(message.Sound)) _settings.Sound = message.Sound;
                 _settings.Save(_settingsFile);
@@ -1026,6 +1060,7 @@ namespace WebTopNative
                 _ = SyncFpsProbeAsync();
                 UpdatePingTimer();
                 _ = PushHostStateAsync();
+                _ = PushBetaStateAsync(_settings.BetaGui ? "ready" : "ready");
                 return;
             }
 

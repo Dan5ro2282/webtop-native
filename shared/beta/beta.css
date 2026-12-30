@@ -22,7 +22,11 @@ button { font: inherit; }
 .wt-card { background: #fff; border: 1px solid rgba(15,23,42,.08); border-radius: 14px; padding: 14px 16px; }
 .wt-card-title { display: flex; justify-content: space-between; gap: 8px; color: #0E7490; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 8px; }
 .wt-card-title span:last-child { color: #475569; font-weight: 500; letter-spacing: 0; text-transform: none; }
-.lesson, .hw, .msg, .grade { padding: 8px 0; border-bottom: 1px solid rgba(15,23,42,.06); }
+.lesson, .hw, .grade { padding: 8px 0; border-bottom: 1px solid rgba(15,23,42,.06); }
+.msg { display: block; width: 100%; text-align: start; border: 0; border-bottom: 1px solid rgba(15,23,42,.06); background: transparent; padding: 10px 4px; cursor: pointer; color: inherit; }
+.time-chip { display: inline-block; min-width: 92px; margin-inline-end: 8px; padding: 2px 8px; border-radius: 99px; background: rgba(14,116,144,.12); color: #0E7490; font-size: 12px; font-weight: 700; }
+.week-nav { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.week-nav button { min-width: 140px; }
 .lesson.changed { background: rgba(14,116,144,.08); border-radius: 8px; padding-inline: 8px; }
 .meta { color: #475569; font-size: 12px; }
 .week { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
@@ -31,6 +35,8 @@ button { font: inherit; }
 .glass .meta, .glass .wt-brand-school { color: #1e293b; }
 .wtn-logo-btn { position: fixed; inset-inline-start: 16px; bottom: 16px; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 21px; background: transparent; cursor: pointer; box-shadow: 0 2px 8px rgba(4,47,58,.28); }
 .wtn-logo-btn img { width: 42px; height: 42px; border-radius: 21px; display: block; }
-.wtn-panel { position: fixed; inset-inline-start: 16px; bottom: 68px; width: 300px; background: rgba(15,23,42,.94); color: #f8fafc; border-radius: 16px; padding: 14px; }
-.wtn-panel label, .wtn-panel button { display: block; width: 100%; margin-top: 8px; }
+.wtn-panel { position: fixed; inset-inline-start: 16px; bottom: 68px; width: 300px; background: rgba(15,23,42,.96); color: #f8fafc; border-radius: 16px; padding: 14px; box-shadow: 0 12px 30px rgba(2,8,23,.35); }
+.wtn-panel button { display: block; width: 100%; margin-top: 8px; }
+.wtn-panel .ghost { background: rgba(248,250,252,.12); color: #f8fafc; }
+.wtn-panel .toggle { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
 .detail { grid-column: 1 / -1; }

@@ -29,6 +29,12 @@ namespace WebTopNative
             }
 
             var host = uri.Host.TrimEnd('.').ToLowerInvariant();
+            if (string.Equals(Environment.GetEnvironmentVariable("WEBTOP_NATIVE_TEST"), "1", StringComparison.Ordinal)
+                && (host == "127.0.0.1" || host == "localhost"))
+            {
+                return true;
+            }
+
             return HostMatches(host, "smartschool.co.il")
                 || HostMatches(host, "edu.gov.il")
                 || HostMatches(host, "education.gov.il")

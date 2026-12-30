@@ -1,0 +1,66 @@
+"""Launch the real Linux app against the mock API and check the beta view."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+from mock_webtop import serve  # noqa: E402
+
+
+def main() -> int:
+    server = serve(0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    artifacts = Path(os.environ.get("WEBTOP_SMOKE_OUT") or "/tmp/webtop-smoke-linux")
+    artifacts.mkdir(parents=True, exist_ok=True)
+    result = artifacts / "result.json"
+    shot = artifacts / "linux-beta.png"
+    env = os.environ.copy()
+    env.update({
+        "WEBTOP_NATIVE_TEST": "1",
+        "WEBTOP_NATIVE_HOME": f"http://127.0.0.1:{port}/",
+        "WEBTOP_NATIVE_API": f"http://127.0.0.1:{port}",
+        "WEBTOP_NATIVE_RESULT": str(result),
+        "WEBTOP_NATIVE_SHOT": str(shot),
+        "HOME": tempfile.mkdtemp(prefix="wtn-home-"),
+    })
+    proc = subprocess.Popen(["xvfb-run", "-a", sys.executable, str(ROOT / "linux" / "webtop-native")], env=env)
+    deadline = time.time() + 40
+    while time.time() < deadline and not (result.exists() and shot.exists()):
+        if proc.poll() is not None and not result.exists():
+            break
+        time.sleep(0.4)
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    server.shutdown()
+    if not result.exists():
+        print("FAIL linux smoke: beta data was not written")
+        return 1
+    data = json.loads(result.read_text(encoding="utf-8"))
+    subjects = [row.get("subject") for row in data.get("todaySchedule") or data.get("schedule") or []]
+    if "Math" not in subjects:
+        print("FAIL linux smoke: schedule missing", subjects)
+        return 1
+    if not shot.exists() or shot.stat().st_size < 1000:
+        print("FAIL linux smoke: screenshot missing")
+        return 1
+    print("PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

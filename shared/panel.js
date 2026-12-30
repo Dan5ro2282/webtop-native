@@ -15,6 +15,12 @@
     return;
   }
   window.__webtopNativePanelInstalled = true;
+  window.addEventListener("keydown", function (event) {
+    if (event.ctrlKey && event.shiftKey && (event.key === "B" || event.key === "b")) {
+      event.preventDefault();
+      post({ type: "toggleBeta" });
+    }
+  }, true);
 
   var nativeAdd = EventTarget.prototype.addEventListener;
   var host = null;
@@ -153,6 +159,8 @@
     var panel = el("div", { className: "panel" });
     var badge = el("div", { className: "badge" });
     panel.appendChild(el("h2", null, "WebTop Native"));
+    var beta = addCheck("betaGui", "New GUI beta test");
+    var recordApi = addCheck("recordApi", "Record API map");
 
     function addCheck(id, label) {
       var wrap = el("label");
@@ -199,9 +207,6 @@
     var notify = addCheck("notify", "Notifications");
     var tray = addCheck("tray", "Keep running in tray");
     var auto = addCheck("auto", "Check for updates automatically");
-    var beta = addCheck("betaGui", "New GUI beta test");
-    var recordApi = addCheck("recordApi", "Record API map");
-
     var sound = el("select", { id: "sound" });
     [["notify", "Windows Notify"], ["ding", "Windows Ding"], ["chimes", "Chimes"], ["exclaim", "Exclamation"], ["asterisk", "Asterisk"], ["custom", "Custom wav"], ["silent", "Silent"]].forEach(function (pair) {
       sound.appendChild(el("option", { value: pair[0] }, pair[1]));
@@ -311,6 +316,8 @@
       notify.checked = state.notificationsEnabled !== false;
       tray.checked = state.keepRunningInTray !== false;
       auto.checked = state.checkUpdatesAutomatically !== false;
+      beta.checked = !!state.betaGui;
+      recordApi.checked = !!state.recordApi;
       sound.value = state.sound || "notify";
       about.textContent = "Version " + (state.version || "") + ". Unofficial app.";
       var bits = [];

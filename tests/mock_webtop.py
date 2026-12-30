@@ -1,0 +1,59 @@
+"""Local WebTop stand-in used only by the smoke tests."""
+
+from __future__ import annotations
+
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+TODAY = "2026-12-30"
+
+RESPONSES = {
+    "/server/api/dashboard/CheckToken": {"status": True, "data": True},
+    "/server/api/dashboard/InitDashboard": {"status": True, "data": {"institutionCode": 440123, "childrens": [{"id": "enc-student", "firstName": "Test", "lastName": "Student", "classCode": 8, "classNum": 2, "className": "ח׳2", "studyYear": 2027, "schoolName": "Sample School", "institutionCode": 440123}]}},
+    "/server/api/user/GetMultipleUsersForUser": {"status": True, "data": [{"institutionCode": 440123}]},
+    "/server/api/PupilCard/GetPupilLessonsAndHomework": {"status": True, "data": [{"date": TODAY, "dayIndex": 4, "hoursData": [{"hour": 1, "hourName": "08:30-09:15", "scheduale": [{"subject_name": "Math", "teacherPrivateName": "Dana", "teacherLastName": "Cohen", "room": "204", "homeWork": "Page 4"}]}]}]},
+    "/server/api/dashboard/GetHomeWork": {"status": True, "data": {"dataTable": [{"lesson": "Algebra", "homeworkData": "Exercises 4-6", "teacher": "Cohen"}]}},
+    "/server/api/messageBox/GetMessagesInbox": {"status": True, "data": [{"messageId": "m1", "subject": "Quiz moved", "student_F_name": "Dana", "student_L_name": "Cohen", "hasRead": 0, "sendingDate": "2026-12-29T08:00:00"}]},
+    "/server/api/PupilCard/GetPupilGrades": {"status": True, "data": [{"subject": "Math", "grade": 90, "title": "Quiz", "date": "2026-12-20"}]},
+    "/server/api/PupilCard/GetPupilDiciplineEvents": {"status": True, "data": {"diciplineEvents": [{"eventType": "Late", "eventDate": "2026-12-28", "subjectName": "Math", "remark": ""}]}},
+    "/server/api/shotef/EventsTestsBoard": {"status": True, "data": {"exams": [{"title": "Math exam", "date": "2027-01-04", "type": "exam", "roomName": "204"}], "events": [], "vactications": None, "hours": []}},
+    "/server/api/messageBox/GetMessagesInboxData": {"status": True, "data": {"messageData": {"subject": "Quiz moved", "messageContent": "<p>The quiz is on Friday.</p>"}}},
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_args) -> None:
+        return
+
+    def _send(self, code: int, body: bytes, content_type: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "*")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_OPTIONS(self) -> None:
+        self._send(204, b"", "text/plain")
+
+    def do_GET(self) -> None:
+        html = b"<!DOCTYPE html><html><body><h1>WebTop test session</h1></body></html>"
+        self._send(200, html, "text/html; charset=utf-8")
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length:
+            self.rfile.read(length)
+        payload = RESPONSES.get(self.path.split("?", 1)[0], {"status": False, "errorDescription": "missing"})
+        self._send(200, json.dumps(payload).encode("utf-8"), "application/json")
+
+
+def serve(port: int = 0) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return server
+
+
+if __name__ == "__main__":
+    httpd = serve(8765)
+    httpd.serve_forever()

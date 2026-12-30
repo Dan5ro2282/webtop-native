@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
@@ -17,80 +17,147 @@ namespace WebTopNative
         public object? Data;
     }
 
-    internal sealed class WebTopApi
+    internal sealed class ApiCall
     {
-        private const string ApiRoot = "https://webtopserver.smartschool.co.il";
+        public int Status;
+        public bool Blocked;
+        public Dictionary<string, object?>? Envelope;
+    }
+
+    internal sealed class WebTopApi : IDisposable
+    {
+        public static string ApiRoot
+        {
+            get
+            {
+                var configured = Environment.GetEnvironmentVariable("WEBTOP_NATIVE_API");
+                return string.IsNullOrWhiteSpace(configured) ? "https://webtopserver.smartschool.co.il" : configured.TrimEnd('/');
+            }
+        }
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
         private readonly List<string> _report = new List<string>();
+        private readonly HttpClient _client;
+        private readonly object _gate = new object();
 
-        public IReadOnlyList<string> Report => _report;
+        public string UserAgent = "";
+        public Func<string, string, Task<ApiCall>>? PagePost;
+
+        public WebTopApi()
+        {
+            var handler = new HttpClientHandler
+            {
+                UseCookies = false,
+                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+            };
+            _client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
+        }
+
+        public IReadOnlyList<string> Report
+        {
+            get { lock (_gate) return _report.ToArray(); }
+        }
+
+        public void ClearReport()
+        {
+            lock (_gate) _report.Clear();
+        }
 
         public async Task<string> CookieHeaderAsync(CoreWebView2 core)
         {
             var parts = new List<string>();
-            foreach (var url in new[] { ApiRoot, "https://webtop.smartschool.co.il" })
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var cookies = await core.CookieManager.GetCookiesAsync(ApiRoot);
+            foreach (var cookie in cookies)
             {
-                var cookies = await core.CookieManager.GetCookiesAsync(url);
-                foreach (var cookie in cookies)
-                {
-                    if (string.Equals(cookie.Name, "webToken", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(cookie.Value))
-                    {
-                        parts.Add("webToken=" + cookie.Value);
-                    }
-                }
+                if (string.IsNullOrEmpty(cookie.Name) || !seen.Add(cookie.Name)) continue;
+                parts.Add(cookie.Name + "=" + cookie.Value);
             }
 
-            return parts.Count == 0 ? "" : parts[0];
+            return string.Join("; ", parts);
         }
 
-        public async Task<Dictionary<string, object?>?> PostAsync(string cookie, string path, object body)
+        public Task<ApiCall> PostRawAsync(string cookie, string path, string payload)
         {
-            using (var client = new HttpClient())
-            {
-                client.Timeout = TimeSpan.FromSeconds(25);
-                using (var request = new HttpRequestMessage(HttpMethod.Post, ApiRoot + path))
-                {
-                    request.Headers.TryAddWithoutValidation("Origin", "https://webtop.smartschool.co.il");
-                    request.Headers.TryAddWithoutValidation("Referer", "https://webtop.smartschool.co.il/");
-                    if (!string.IsNullOrEmpty(cookie))
-                    {
-                        request.Headers.TryAddWithoutValidation("Cookie", cookie);
-                    }
+            return PostPayloadAsync(cookie, path, payload);
+        }
 
-                    request.Content = new StringContent(_json.Serialize(body), Encoding.UTF8, "application/json");
-                    using (var response = await client.SendAsync(request).ConfigureAwait(false))
+        public async Task<ApiCall> PostAsync(string cookie, string path, object body)
+        {
+            var payload = _json.Serialize(body);
+            return await PostPayloadAsync(cookie, path, payload).ConfigureAwait(false);
+        }
+
+        private async Task<ApiCall> PostPayloadAsync(string cookie, string path, string payload)
+        {
+            var call = await HostPostAsync(cookie, path, payload).ConfigureAwait(false);
+            if (call.Blocked && PagePost != null)
+            {
+                Note(path + " blocked, retrying in page");
+                call = await PagePost(path, payload).ConfigureAwait(false);
+            }
+
+            return call;
+        }
+
+        private async Task<ApiCall> HostPostAsync(string cookie, string path, string payload)
+        {
+            using (var request = new HttpRequestMessage(HttpMethod.Post, ApiRoot + path))
+            {
+                var agent = UserAgent;
+                if (string.IsNullOrWhiteSpace(agent) || !agent.StartsWith("Mozilla/", StringComparison.Ordinal) || agent.Length < 40)
+                {
+                    agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0";
+                }
+
+                request.Headers.TryAddWithoutValidation("User-Agent", agent);
+                request.Headers.TryAddWithoutValidation("Accept", "application/json");
+                request.Headers.TryAddWithoutValidation("Origin", "https://webtop.smartschool.co.il");
+                request.Headers.TryAddWithoutValidation("Referer", "https://webtop.smartschool.co.il/");
+                if (!string.IsNullOrEmpty(cookie))
+                {
+                    request.Headers.TryAddWithoutValidation("Cookie", cookie);
+                }
+
+                request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+                using (var response = await _client.SendAsync(request).ConfigureAwait(false))
+                {
+                    var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    var media = response.Content.Headers.ContentType?.MediaType ?? "";
+                    var blocked = (int)response.StatusCode == 403 && (media.IndexOf("html", StringComparison.OrdinalIgnoreCase) >= 0 || text.TrimStart().StartsWith("<", StringComparison.Ordinal));
+                    Dictionary<string, object?>? parsed = null;
+                    if (!blocked)
                     {
-                        var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                        Dictionary<string, object?>? parsed = null;
                         try { parsed = Normalize(_json.DeserializeObject(text)); }
                         catch { parsed = null; }
-                        var keys = parsed == null ? "" : string.Join(",", KeyPaths(parsed, "", 0));
-                        _report.Add(path + " " + (int)response.StatusCode + " " + keys);
-                        if (!response.IsSuccessStatusCode || parsed == null)
-                        {
-                            return null;
-                        }
-
-                        if (parsed.ContainsKey("status") && parsed["status"] is bool && !(bool)parsed["status"]!)
-                        {
-                            return parsed;
-                        }
-
-                        return parsed;
                     }
+
+                    var keys = parsed == null ? "" : string.Join(",", KeyPaths(parsed, "", 0));
+                    Note(path + " " + (int)response.StatusCode + " " + keys);
+                    return new ApiCall { Status = (int)response.StatusCode, Blocked = blocked, Envelope = parsed };
                 }
             }
         }
 
-        public string Serialize(object value)
+        public ApiCall FromPage(int status, string json)
         {
-            return _json.Serialize(value);
+            Dictionary<string, object?>? parsed = null;
+            try { parsed = string.IsNullOrWhiteSpace(json) ? null : Normalize(_json.DeserializeObject(json)); }
+            catch { parsed = null; }
+            var blocked = status == 403 && parsed == null;
+            return new ApiCall { Status = status, Blocked = blocked, Envelope = parsed };
         }
+
+        public string Serialize(object value) => _json.Serialize(value);
 
         public Dictionary<string, object?>? Deserialize(string json)
         {
             try { return Normalize(_json.DeserializeObject(json)); }
             catch { return null; }
+        }
+
+        private void Note(string line)
+        {
+            lock (_gate) _report.Add(line);
         }
 
         private static Dictionary<string, object?>? Normalize(object? value)
@@ -114,7 +181,12 @@ namespace WebTopNative
 
         public static bool StatusFalse(Dictionary<string, object?>? envelope)
         {
-            return envelope != null && envelope.ContainsKey("status") && envelope["status"] is bool && !(bool)envelope["status"]!;
+            return envelope != null && envelope.ContainsKey("status") && envelope["status"] is bool flag && !flag;
+        }
+
+        public void Dispose()
+        {
+            _client.Dispose();
         }
 
         private static List<string> KeyPaths(object? value, string prefix, int depth)
@@ -131,15 +203,14 @@ namespace WebTopNative
                     if (paths.Count > 40) break;
                 }
             }
+            else if (value is Dictionary<string, object> plain)
+            {
+                paths.AddRange(KeyPaths(Copy(plain), prefix, depth));
+            }
             else if (value is ArrayList list)
             {
                 paths.Add(prefix + "[]#" + list.Count);
                 if (list.Count > 0) paths.AddRange(KeyPaths(list[0], prefix + "[]", depth + 1));
-            }
-            else if (value is object[] array)
-            {
-                paths.Add(prefix + "[]#" + array.Length);
-                if (array.Length > 0) paths.AddRange(KeyPaths(array[0], prefix + "[]", depth + 1));
             }
 
             return paths;

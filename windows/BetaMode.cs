@@ -18,6 +18,10 @@ namespace WebTopNative
         private DateTime _betaFetched = DateTime.MinValue;
         private bool _apiMailSynced;
         private readonly WebTopApi _api = new WebTopApi();
+        private readonly Dictionary<string, System.Threading.Tasks.TaskCompletionSource<ApiCall>> _proxy = new Dictionary<string, System.Threading.Tasks.TaskCompletionSource<ApiCall>>();
+        private bool _betaLoading;
+        private bool _weekReload;
+        private Dictionary<string, object?>? _todaySchedule;
 
         private void InitBetaView()
         {
@@ -29,14 +33,7 @@ namespace WebTopNative
             };
             Controls.Add(_betaView);
             _betaView.BringToFront();
-            KeyDown += (_, e) =>
-            {
-                if (e.Control && e.Shift && e.KeyCode == Keys.B)
-                {
-                    SetBetaMode(!_settings.BetaGui);
-                    e.Handled = true;
-                }
-            };
+            _api.PagePost = PagePostAsync;
         }
 
         private async System.Threading.Tasks.Task StartBetaViewAsync()
@@ -47,6 +44,7 @@ namespace WebTopNative
                 await _betaView.EnsureCoreWebView2Async(_environment);
                 var shared = ThemeHost.FindSharedRoot();
                 _betaView.CoreWebView2.SetVirtualHostNameToFolderMapping("webtop-native.local", shared, CoreWebView2HostResourceAccessKind.Allow);
+                if (_webView.CoreWebView2 != null) _api.UserAgent = _webView.CoreWebView2.Settings.UserAgent;
                 _betaView.CoreWebView2.WebMessageReceived += OnBetaMessage;
                 _betaView.CoreWebView2.Navigate("https://webtop-native.local/beta/index.html");
                 ApplyBetaVisibility();
@@ -67,7 +65,8 @@ namespace WebTopNative
                 var json = MessageProtocol.Unwrap(asString, e.WebMessageAsJson);
                 var type = MessageProtocol.ReadString(json, "type");
                 DebugLog.Write("beta " + type);
-                if (type == "betaReady" || type == "refresh") _ = RefreshBetaAsync(type == "refresh");
+                if (type == "toggleBeta") SetBetaMode(!_settings.BetaGui);
+                else if (type == "betaReady" || type == "refresh") _ = RefreshBetaAsync(type == "refresh");
                 else if (type == "classic") SetBetaMode(false);
                 else if (type == "lang")
                 {
@@ -75,7 +74,7 @@ namespace WebTopNative
                     _settings.Save(_settingsFile);
                     _ = PushBetaStateAsync("ready");
                 }
-                else if (type == "week") _ = RefreshBetaAsync(true, MessageProtocol.ReadInt(json, "delta", 0));
+                else if (type == "week") _ = LoadWeekAsync(MessageProtocol.ReadInt(json, "delta", 0));
                 else if (type == "readMessage") _ = ReadBetaMessageAsync(MessageProtocol.ReadString(json, "id"));
                 else if (type == "recordApi")
                 {
@@ -97,7 +96,9 @@ namespace WebTopNative
             _settings.BetaGui = on;
             _settings.Save(_settingsFile);
             ApplyBetaVisibility();
+            _ = PushHostStateAsync();
             if (on) _ = RefreshBetaAsync(false);
+            else _ = PushBetaStateAsync("ready");
         }
 
         private void ApplyBetaVisibility()
@@ -113,25 +114,33 @@ namespace WebTopNative
         private async System.Threading.Tasks.Task RefreshBetaAsync(bool force, int weekDelta = 0)
         {
             if (_webView.CoreWebView2 == null) return;
-            if (weekDelta != 0) _weekIndex += weekDelta;
-            if (!force && weekDelta == 0 && (DateTime.UtcNow - _betaFetched).TotalMinutes < 5 && !string.IsNullOrEmpty(_betaJson))
+            if (_betaLoading) return;
+            if (!force && (DateTime.UtcNow - _betaFetched).TotalMinutes < 5 && !string.IsNullOrEmpty(_betaJson))
             {
                 await PushBetaStateAsync("ready");
                 return;
             }
 
+            _betaLoading = true;
             try
             {
+                _api.ClearReport();
+                _api.UserAgent = _webView.CoreWebView2.Settings.UserAgent;
                 await ApplyRecordFlagAsync();
-                var cookie = await _api.CookieHeaderAsync(_webView.CoreWebView2);
-                if (string.IsNullOrEmpty(cookie))
+                await ConfigureTransportAsync();
+                var testMode = string.Equals(Environment.GetEnvironmentVariable("WEBTOP_NATIVE_TEST"), "1", StringComparison.Ordinal);
+                if (!testMode)
                 {
-                    DebugLog.Write("api no session");
-                    await PushBetaStateAsync(LoadCachedBeta() ? "ready" : "login");
-                    return;
+                    var cookie = await _api.CookieHeaderAsync(_webView.CoreWebView2);
+                    if (string.IsNullOrEmpty(cookie))
+                    {
+                        DebugLog.Write("api no session");
+                        await PushBetaStateAsync(LoadCachedBeta() ? "ready" : "login");
+                        return;
+                    }
                 }
 
-                var payload = await LoadNormalizedAsync(cookie);
+                var payload = await LoadSharedAsync(_weekIndex);
                 foreach (var line in _api.Report) DebugLog.Write("api " + line);
                 if (payload == null)
                 {
@@ -152,144 +161,521 @@ namespace WebTopNative
                 SaveBetaCache(_betaJson);
                 NotifyNewMail(payload);
                 await PushBetaStateAsync("ready");
+                TestMode.NoteBeta(_betaJson);
+                TestMode.Capture(this);
+                if (TestMode.Enabled) BeginInvoke(new Action(Close));
             }
             catch (Exception ex)
             {
                 DebugLog.Write("api load failed " + ex.GetType().Name);
                 await PushBetaStateAsync(LoadCachedBeta() ? "ready" : "error");
             }
+            finally
+            {
+                _betaLoading = false;
+                if (_weekReload)
+                {
+                    _weekReload = false;
+                    _ = LoadWeekAsync(0);
+                }
+            }
+        }
+
+        private System.Threading.Tasks.TaskCompletionSource<Dictionary<string, object?>>? _apiWait;
+
+        private async System.Threading.Tasks.Task ConfigureTransportAsync()
+        {
+            if (_webView.CoreWebView2 == null) return;
+            var test = string.Equals(Environment.GetEnvironmentVariable("WEBTOP_NATIVE_TEST"), "1", StringComparison.Ordinal);
+            var root = Environment.GetEnvironmentVariable("WEBTOP_NATIVE_API") ?? "";
+            var script = "window.__wtnHostTransport=" + (test ? "false" : "true") + ";"
+                + (string.IsNullOrEmpty(root) ? "" : "window.__wtnApiRoot=" + ThemeHost.Quote(root) + ";");
+            await _webView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+
+        private async System.Threading.Tasks.Task<Dictionary<string, object?>?> LoadSharedAsync(int weekIndex)
+        {
+            if (_webView.CoreWebView2 == null) return null;
+            var reqId = Guid.NewGuid().ToString("N");
+            _apiWait = new System.Threading.Tasks.TaskCompletionSource<Dictionary<string, object?>>();
+            await _webView.CoreWebView2.ExecuteScriptAsync("window.__wtnApiLoad && window.__wtnApiLoad(" + ThemeHost.Quote(reqId) + "," + weekIndex + ");");
+            var finished = await System.Threading.Tasks.Task.WhenAny(_apiWait.Task, System.Threading.Tasks.Task.Delay(25000));
+            if (finished != _apiWait.Task) return null;
+            return _apiWait.Task.Result;
+        }
+
+        internal void CompleteApiResult(string json)
+        {
+            if (_apiWait == null) return;
+            var parsed = _api.Deserialize(json);
+            if (parsed == null) return;
+            if (parsed.ContainsKey("expired") && parsed["expired"] is bool && (bool)parsed["expired"]!)
+            {
+                _apiWait.TrySetResult(new Dictionary<string, object?> { ["expired"] = true });
+                return;
+            }
+            if (parsed.ContainsKey("ok") && parsed["ok"] is bool && !(bool)parsed["ok"]!)
+            {
+                _apiWait.TrySetResult(null!);
+                return;
+            }
+            var data = parsed.ContainsKey("data") ? parsed["data"] as Dictionary<string, object> : null;
+            _apiWait.TrySetResult(data == null ? null : AsNullable(data));
+        }
+
+        internal async System.Threading.Tasks.Task HandleApiRequestAsync(string json)
+        {
+            if (_webView.CoreWebView2 == null) return;
+            var reqId = MessageProtocol.ReadString(json, "reqId");
+            var path = MessageProtocol.ReadString(json, "path");
+            var body = "{}";
+            var marker = json.IndexOf("\"body\":", StringComparison.Ordinal);
+            if (marker >= 0) body = json.Substring(marker + 7).Trim().TrimEnd('}');
+            try
+            {
+                var cookie = await _api.CookieHeaderAsync(_webView.CoreWebView2);
+                _api.UserAgent = _webView.CoreWebView2.Settings.UserAgent;
+                var call = await _api.PostRawAsync(cookie, path, body);
+                var text = call.Envelope == null ? "" : _api.Serialize(call.Envelope);
+                var script = "window.__wtnApiReply && window.__wtnApiReply(" + ThemeHost.Quote(reqId) + "," + call.Status + "," + ThemeHost.Quote(text) + ");";
+                await _webView.CoreWebView2.ExecuteScriptAsync(script);
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Write("api request failed " + ex.GetType().Name);
+            }
+        }
+
+        private async System.Threading.Tasks.Task LoadWeekAsync(int delta)
+        {
+            if (_betaLoading)
+            {
+                _weekIndex += delta;
+                _weekReload = true;
+                return;
+            }
+
+            _weekIndex += delta;
+            if (string.IsNullOrEmpty(_betaJson) || _webView.CoreWebView2 == null)
+            {
+                await RefreshBetaAsync(true);
+                return;
+            }
+
+            _betaLoading = true;
+            try
+            {
+                var cookie = await _api.CookieHeaderAsync(_webView.CoreWebView2);
+                var current = _api.Deserialize(_betaJson);
+                if (current == null || string.IsNullOrEmpty(cookie)) return;
+                var student = current.ContainsKey("student") ? current["student"] as Dictionary<string, object> : null;
+                if (student == null) return;
+                var row = AsNullable(student);
+                var year = ToInt(row, "studyYear");
+                if (year < 2000) year = SchoolYear(DateTime.Now);
+                var lessons = await LoadWeekLessonsAsync(cookie, Field(row, "id"), ToInt(row, "classCode"), year, _weekIndex);
+                current["schedule"] = lessons.Item1;
+                current["scheduleOk"] = lessons.Item2;
+                current["weekIndex"] = _weekIndex;
+                current["weekStart"] = WeekStart(_weekIndex).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                current["weekEnd"] = WeekStart(_weekIndex).AddDays(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                if (_todaySchedule != null) current["todaySchedule"] = _todaySchedule["rows"];
+                _betaJson = _api.Serialize(current);
+                SaveBetaCache(_betaJson);
+                await PushBetaStateAsync("ready");
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Write("week load failed " + ex.GetType().Name);
+            }
+            finally
+            {
+                _betaLoading = false;
+            }
+        }
+
+        internal async System.Threading.Tasks.Task PollInboxAsync()
+        {
+            if (_webView.CoreWebView2 == null || _betaLoading) return;
+            try
+            {
+                var cookie = await _api.CookieHeaderAsync(_webView.CoreWebView2);
+                if (string.IsNullOrEmpty(cookie)) return;
+                var inbox = await Section(cookie, "/server/api/messageBox/GetMessagesInbox", new Dictionary<string, object?>
+                {
+                    ["PageId"] = 1,
+                    ["LabelId"] = 0,
+                    ["HasRead"] = null,
+                    ["SearchQuery"] = ""
+                });
+                if (!inbox.Ok) return;
+                NotifyNewMail(new Dictionary<string, object?> { ["messages"] = Messages(inbox.Data) });
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Write("inbox poll failed " + ex.GetType().Name);
+            }
+        }
+
+        private async System.Threading.Tasks.Task<ApiCall> PagePostAsync(string path, string payload)
+        {
+            if (_webView.CoreWebView2 == null) return new ApiCall { Status = 0 };
+            var reqId = Guid.NewGuid().ToString("N");
+            var pending = new System.Threading.Tasks.TaskCompletionSource<ApiCall>();
+            lock (_proxy) _proxy[reqId] = pending;
+            var script = "window.__wtnApiPost && window.__wtnApiPost(" + ThemeHost.Quote(reqId) + "," + ThemeHost.Quote(path) + "," + payload + ");";
+            await _webView.CoreWebView2.ExecuteScriptAsync(script);
+            var finished = await System.Threading.Tasks.Task.WhenAny(pending.Task, System.Threading.Tasks.Task.Delay(20000));
+            lock (_proxy) _proxy.Remove(reqId);
+            if (finished != pending.Task) return new ApiCall { Status = 0 };
+            return pending.Task.Result;
+        }
+
+        internal void CompleteProxy(string json)
+        {
+            var reqId = MessageProtocol.ReadString(json, "reqId");
+            System.Threading.Tasks.TaskCompletionSource<ApiCall>? pending;
+            lock (_proxy)
+            {
+                if (!_proxy.TryGetValue(reqId, out pending)) return;
+            }
+
+            var parsed = _api.Deserialize(json);
+            var status = parsed != null && parsed.ContainsKey("status") ? Convert.ToInt32(parsed["status"]) : 0;
+            var body = "";
+            if (parsed != null && parsed.ContainsKey("body") && parsed["body"] != null) body = Convert.ToString(parsed["body"]) ?? "";
+            pending.TrySetResult(_api.FromPage(status, body));
         }
 
         private async System.Threading.Tasks.Task<Dictionary<string, object?>?> LoadNormalizedAsync(string cookie)
         {
             var check = await _api.PostAsync(cookie, "/server/api/dashboard/CheckToken", new { });
-            if (check == null || WebTopApi.StatusFalse(check) || (WebTopApi.DataOf(check) is bool && !(bool)WebTopApi.DataOf(check)!))
+            var checkData = WebTopApi.DataOf(check.Envelope);
+            if (check.Status == 401 || (checkData is bool && !(bool)checkData))
             {
                 return new Dictionary<string, object?> { ["expired"] = true };
             }
-
-            var dashboardEnv = await _api.PostAsync(cookie, "/server/api/dashboard/InitDashboard", new { });
-            var dashboard = WebTopApi.DataOf(dashboardEnv);
-            var students = Students(dashboard);
-            if (students.Count == 0)
+            if (check.Envelope == null || check.Status >= 400)
             {
-                var settingsEnv = await _api.PostAsync(cookie, "/server/api/PupilCard/GetSettingsList", new { });
-                students = Students(WebTopApi.DataOf(settingsEnv));
+                return null;
             }
-            if (students.Count == 0)
-            {
-                var snap = await ReadLoginSnapshotAsync();
-                if (snap != null) students.Add(snap);
-            }
-            if (students.Count == 0) return null;
 
-            var student = students[0];
-            var year = ToInt(student, "studyYear");
-            if (year < 2000) year = SchoolYear(DateTime.Now);
-            var institution = ToInt(student, "institutionCode");
-            var studentId = Field(student, "id");
-            var classCode = ToInt(student, "classCode");
-            var classNum = ToInt(student, "classNum");
-
-            var weekBody = new Dictionary<string, object?>
-            {
-                ["weekIndex"] = _weekIndex,
-                ["viewType"] = 0,
-                ["studyYear"] = year,
-                ["studentID"] = studentId,
-                ["classCode"] = classCode,
-                ["moduleID"] = 11
-            };
-            var week = await Section(cookie, "/server/api/PupilCard/GetPupilLessonsAndHomework", weekBody);
-            var standing = await Section(cookie, "/server/api/PupilCard/GetPupilScheduale", new Dictionary<string, object?>
-            {
-                ["weekIndex"] = _weekIndex,
-                ["viewType"] = 0,
-                ["studyYear"] = year,
-                ["studentID"] = studentId,
-                ["classCode"] = classCode,
-                ["moduleID"] = 10
-            });
-            var homework = await Section(cookie, "/server/api/dashboard/GetHomeWork", new Dictionary<string, object?>
-            {
-                ["id"] = studentId,
-                ["ClassCode"] = classCode,
-                ["ClassNumber"] = classNum
-            });
-            var inbox = await Section(cookie, "/server/api/messageBox/GetMessagesInbox", new Dictionary<string, object?>
+            var dashboardCall = _api.PostAsync(cookie, "/server/api/dashboard/InitDashboard", new { });
+            var linkedCall = _api.PostAsync(cookie, "/server/api/user/GetMultipleUsersForUser", new { });
+            var inboxCall = Section(cookie, "/server/api/messageBox/GetMessagesInbox", new Dictionary<string, object?>
             {
                 ["PageId"] = 1,
                 ["LabelId"] = 0,
                 ["HasRead"] = null,
                 ["SearchQuery"] = ""
             });
-            var grades = await Section(cookie, "/server/api/PupilCard/GetPupilGrades", new Dictionary<string, object?>
+            await System.Threading.Tasks.Task.WhenAll(dashboardCall, linkedCall, inboxCall);
+
+            var dashboard = WebTopApi.DataOf(dashboardCall.Result.Envelope);
+            var students = Students(dashboard);
+            var snap = await ReadLoginSnapshotAsync();
+            if (students.Count == 0)
             {
-                ["weekIndex"] = 0,
-                ["viewType"] = 0,
-                ["studyYear"] = year,
-                ["studentID"] = studentId,
-                ["classCode"] = classCode,
-                ["moduleID"] = 6
-            });
-            var discipline = await Section(cookie, "/server/api/PupilCard/GetPupilDiciplineEvents", new Dictionary<string, object?>
-            {
-                ["weekIndex"] = 0,
-                ["viewType"] = 0,
-                ["studyYear"] = year,
-                ["studentID"] = studentId,
-                ["classCode"] = classCode,
-                ["moduleID"] = 4
-            });
-            ApiSection events;
-            if (institution > 0)
-            {
-                events = await Section(cookie, "/server/api/shotef/EventsTestsBoard", new Dictionary<string, object?>
-                {
-                    ["institutionCode"] = institution,
-                    ["selectedDate"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
-                    ["selectedView"] = 3,
-                    ["loadFilters"] = true,
-                    ["studyYear"] = year
-                });
+                var settingsCall = await _api.PostAsync(cookie, "/server/api/PupilCard/GetSettingsList", new { });
+                students = Students(WebTopApi.DataOf(settingsCall.Envelope));
             }
-            else
+            if (students.Count == 0 && snap != null && !string.IsNullOrEmpty(Field(snap, "id"))) students.Add(snap);
+
+            var institution = InstitutionOf(snap, dashboard, linkedCall.Result.Envelope);
+            var year = SchoolYear(DateTime.Now);
+            Dictionary<string, object?> student = students.Count > 0 ? students[0] : new Dictionary<string, object?>();
+            if (ToInt(student, "studyYear") >= 2000) year = ToInt(student, "studyYear");
+            if (institution == 0) institution = ToInt(student, "institutionCode");
+            student["classLabel"] = ClassLabel(student);
+            if (institution > 0) student["institutionCode"] = institution;
+
+            var inbox = inboxCall.Result;
+            var studentId = Field(student, "id");
+            var classCode = ToInt(student, "classCode");
+            var classNum = ToInt(student, "classNum");
+
+            ApiSection homework = new ApiSection { Ok = false, Error = "no student" };
+            ApiSection grades = new ApiSection { Ok = false, Error = "no student" };
+            ApiSection discipline = new ApiSection { Ok = false, Error = "no student" };
+            var lessons = new List<Dictionary<string, object?>>();
+            var today = new List<Dictionary<string, object?>>();
+            var scheduleOk = false;
+            if (!string.IsNullOrEmpty(studentId))
             {
-                events = new ApiSection { Ok = false, Error = "no institution" };
+                var weekTask = LoadWeekLessonsAsync(cookie, studentId, classCode, year, _weekIndex);
+                var todayTask = LoadWeekLessonsAsync(cookie, studentId, classCode, year, 0);
+                var homeworkTask = Section(cookie, "/server/api/dashboard/GetHomeWork", new Dictionary<string, object?>
+                {
+                    ["id"] = studentId,
+                    ["ClassCode"] = classCode,
+                    ["ClassNumber"] = classNum
+                });
+                var gradesTask = LoadGradesAsync(cookie, studentId, classCode, year);
+                var disciplineTask = LoadDisciplineAsync(cookie, studentId, classCode, year);
+                await System.Threading.Tasks.Task.WhenAll(weekTask, todayTask, homeworkTask, gradesTask, disciplineTask);
+                lessons = weekTask.Result.Item1;
+                scheduleOk = weekTask.Result.Item2;
+                today = FilterToday(todayTask.Result.Item1);
+                if (today.Count == 0) today = await TodayFallbackAsync(cookie, studentId, classCode, classNum, institution, year);
+                homework = homeworkTask.Result;
+                grades = gradesTask.Result;
+                discipline = disciplineTask.Result;
             }
 
-            var lessons = Lessons(week.Data);
-            if (lessons.Count == 0) lessons = Lessons(standing.Data);
+            var events = await LoadEventsAsync(cookie, institution, year);
             var homeworkRows = Homework(homework.Data);
-            if (homeworkRows.Count == 0) homeworkRows = HomeworkFromLessons(lessons);
+            if (homeworkRows.Count == 0) homeworkRows = HomeworkFromLessons(today.Count > 0 ? today : lessons);
+            _todaySchedule = new Dictionary<string, object?> { ["rows"] = today };
 
             return new Dictionary<string, object?>
             {
                 ["expired"] = false,
                 ["weekIndex"] = _weekIndex,
-                ["updated"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                ["weekStart"] = WeekStart(_weekIndex).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["weekEnd"] = WeekStart(_weekIndex).AddDays(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["updated"] = DateTime.Now.ToString("o", CultureInfo.InvariantCulture),
                 ["student"] = student,
+                ["todaySchedule"] = today,
                 ["schedule"] = lessons,
-                ["scheduleOk"] = week.Ok || standing.Ok,
+                ["scheduleOk"] = scheduleOk || today.Count > 0,
                 ["homework"] = homeworkRows,
-                ["homeworkOk"] = homework.Ok || week.Ok,
+                ["homeworkOk"] = homework.Ok || homeworkRows.Count > 0,
                 ["messages"] = Messages(inbox.Data),
                 ["messagesOk"] = inbox.Ok,
                 ["grades"] = Grades(grades.Data),
                 ["gradesOk"] = grades.Ok,
-                ["events"] = BoardEvents(events.Data),
-                ["eventsOk"] = events.Ok,
+                ["events"] = events.Item1,
+                ["eventsOk"] = events.Item2,
                 ["attendance"] = Discipline(discipline.Data),
                 ["attendanceOk"] = discipline.Ok
             };
         }
 
+        private async System.Threading.Tasks.Task<Tuple<List<Dictionary<string, object?>>, bool>> LoadWeekLessonsAsync(string cookie, string studentId, int classCode, int year, int weekIndex)
+        {
+            var body = CardBody(studentId, classCode, year, weekIndex, 11);
+            var week = await Section(cookie, "/server/api/PupilCard/GetPupilLessonsAndHomework", body);
+            var lessons = Lessons(week.Data);
+            if (lessons.Count == 0)
+            {
+                body["moduleID"] = 10;
+                week = await Section(cookie, "/server/api/PupilCard/GetPupilLessonsAndHomework", body);
+                lessons = Lessons(week.Data);
+            }
+            if (lessons.Count == 0)
+            {
+                var standing = await Section(cookie, "/server/api/PupilCard/GetPupilScheduale", CardBody(studentId, classCode, year, weekIndex, 10));
+                lessons = Lessons(standing.Data);
+                return Tuple.Create(lessons, standing.Ok || week.Ok);
+            }
+            return Tuple.Create(lessons, week.Ok);
+        }
+
+        private async System.Threading.Tasks.Task<ApiSection> LoadGradesAsync(string cookie, string studentId, int classCode, int year)
+        {
+            var grades = await Section(cookie, "/server/api/PupilCard/GetPupilGrades", CardBody(studentId, classCode, year, 0, 6));
+            if (!grades.Ok || Grades(grades.Data).Count == 0)
+            {
+                var retry = await Section(cookie, "/server/api/PupilCard/GetPupilGrades", CardBody(studentId, classCode, year, 0, 10));
+                if (Grades(retry.Data).Count > 0) return retry;
+                var dash = await Section(cookie, "/server/api/dashboard/GetGrades", new Dictionary<string, object?> { ["id"] = studentId, ["ClassCode"] = classCode });
+                if (dash.Ok) return dash;
+            }
+            return grades;
+        }
+
+        private async System.Threading.Tasks.Task<ApiSection> LoadDisciplineAsync(string cookie, string studentId, int classCode, int year)
+        {
+            var card = await Section(cookie, "/server/api/PupilCard/GetPupilDiciplineEvents", CardBody(studentId, classCode, year, 0, 4));
+            if (!card.Ok || Discipline(card.Data).Count == 0)
+            {
+                var retry = await Section(cookie, "/server/api/PupilCard/GetPupilDiciplineEvents", CardBody(studentId, classCode, year, 0, 10));
+                if (Discipline(retry.Data).Count > 0) return retry;
+                var dash = await Section(cookie, "/server/api/dashboard/GetPupilDiciplineEvents", new Dictionary<string, object?> { ["id"] = studentId, ["ClassCode"] = classCode });
+                if (dash.Ok) return dash;
+            }
+            return card;
+        }
+
+        private async System.Threading.Tasks.Task<List<Dictionary<string, object?>>> TodayFallbackAsync(string cookie, string studentId, int classCode, int classNum, int institution, int year)
+        {
+            var shotef = await Section(cookie, "/server/api/dashboard/ShotefSchedualeDataForToday", new Dictionary<string, object?>
+            {
+                ["id"] = studentId,
+                ["ClassCode"] = classCode,
+                ["ClassNumber"] = classNum
+            });
+            var lessons = Lessons(shotef.Data);
+            if (lessons.Count == 0) lessons = LooseLessons(shotef.Data);
+            if (lessons.Count > 0 || institution <= 0) return FilterToday(lessons);
+            var weekly = await Section(cookie, "/server/api/dashboard/WeeklySchedualeForToday", new Dictionary<string, object?>
+            {
+                ["InstitutionCode"] = institution,
+                ["SelectedDate"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
+                ["View"] = "daily",
+                ["spaceId"] = 0,
+                ["language"] = "he",
+                ["item"] = "",
+                ["ClassNum"] = classNum,
+                ["ClassCode"] = classCode,
+                ["ChildId"] = studentId,
+                ["year"] = year
+            });
+            lessons = Lessons(weekly.Data);
+            if (lessons.Count == 0) lessons = LooseLessons(weekly.Data);
+            return FilterToday(lessons);
+        }
+
+        private async System.Threading.Tasks.Task<Tuple<List<Dictionary<string, object?>>, bool>> LoadEventsAsync(string cookie, int institution, int year)
+        {
+            if (institution <= 0) return Tuple.Create(new List<Dictionary<string, object?>>(), false);
+            var rows = new List<Dictionary<string, object?>>();
+            var ok = false;
+            var month = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1, 12, 0, 0);
+            for (var i = 0; i < 2; i++)
+            {
+                var section = await Section(cookie, "/server/api/shotef/EventsTestsBoard", new Dictionary<string, object?>
+                {
+                    ["institutionCode"] = institution,
+                    ["selectedDate"] = month.AddMonths(i).ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
+                    ["selectedView"] = 3,
+                    ["loadFilters"] = true,
+                    ["studyYear"] = year
+                });
+                if (section.Ok) ok = true;
+                rows.AddRange(BoardEvents(section.Data));
+            }
+            return Tuple.Create(rows, ok);
+        }
+
+        private static Dictionary<string, object?> CardBody(string studentId, int classCode, int year, int weekIndex, int module)
+        {
+            return new Dictionary<string, object?>
+            {
+                ["weekIndex"] = weekIndex,
+                ["viewType"] = 0,
+                ["studyYear"] = year,
+                ["studentID"] = studentId,
+                ["classCode"] = classCode,
+                ["moduleID"] = module
+            };
+        }
+
+        private static DateTime WeekStart(int weekIndex)
+        {
+            var today = DateTime.Today;
+            var sunday = today.AddDays(-(int)today.DayOfWeek);
+            return sunday.AddDays(weekIndex * 7);
+        }
+
+        private static List<Dictionary<string, object?>> FilterToday(List<Dictionary<string, object?>> lessons)
+        {
+            var iso = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var index = (int)DateTime.Today.DayOfWeek + 1;
+            return lessons.Where(row =>
+            {
+                var date = Field(row, "date");
+                if (!string.IsNullOrEmpty(date)) return date.StartsWith(iso, StringComparison.Ordinal);
+                return ToInt(row, "dayIndex") == index;
+            }).ToList();
+        }
+
+        private static int InstitutionOf(Dictionary<string, object?>? snap, object? dashboard, Dictionary<string, object?>? linked)
+        {
+            var fromSnap = snap == null ? 0 : ToInt(snap, "institutionCode");
+            if (fromSnap > 0) return fromSnap;
+            var fromDash = FindInt(dashboard, "institutionCode");
+            if (fromDash > 0) return fromDash;
+            return FindInt(WebTopApi.DataOf(linked), "institutionCode");
+        }
+
+        private static int FindInt(object? node, string key)
+        {
+            if (node is Dictionary<string, object> dict)
+            {
+                if (dict.ContainsKey(key))
+                {
+                    int value;
+                    if (int.TryParse(Convert.ToString(dict[key], CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out value)) return value;
+                }
+                foreach (var pair in dict)
+                {
+                    var found = FindInt(pair.Value, key);
+                    if (found > 0) return found;
+                }
+            }
+            else if (node is Dictionary<string, object?> typed)
+            {
+                return FindInt(typed.ToDictionary(pair => pair.Key, pair => pair.Value ?? ""), key);
+            }
+            else if (node is ArrayList list)
+            {
+                foreach (var item in list)
+                {
+                    var found = FindInt(item, key);
+                    if (found > 0) return found;
+                }
+            }
+            return 0;
+        }
+
+        private static string ClassLabel(Dictionary<string, object?> student)
+        {
+            var existing = Field(student, "classLabel");
+            if (!string.IsNullOrEmpty(existing)) return existing;
+            var code = ToInt(student, "classCode");
+            var num = ToInt(student, "classNum");
+            var letters = new[] { "", "א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט", "י", "י\"א", "י\"ב" };
+            if (code < 1 || code > 12 || num <= 0) return "";
+            var letter = letters[code];
+            return letter.Length == 1 ? letter + "׳" + num : letter + " " + num;
+        }
+
+        private static List<Dictionary<string, object?>> LooseLessons(object? data)
+        {
+            var list = new List<Dictionary<string, object?>>();
+            WalkLessons(data, list, "", 0);
+            return list;
+        }
+
+        private static void WalkLessons(object? node, List<Dictionary<string, object?>> list, string date, int dayIndex)
+        {
+            if (node is ArrayList array)
+            {
+                foreach (var item in array) WalkLessons(item, list, date, dayIndex);
+                return;
+            }
+            var dict = node as Dictionary<string, object>;
+            if (dict == null) return;
+            var row = AsNullable(dict);
+            var ownDate = Field(row, "date");
+            if (string.IsNullOrEmpty(ownDate)) ownDate = date;
+            var ownDay = ToInt(row, "dayIndex");
+            if (ownDay == 0) ownDay = dayIndex;
+            var subject = First(row, "subject_name", "subjectName", "subject", "lesson");
+            if (!string.IsNullOrEmpty(subject) && !row.ContainsKey("hoursData"))
+            {
+                list.Add(new Dictionary<string, object?>
+                {
+                    ["date"] = ownDate,
+                    ["dayIndex"] = ownDay,
+                    ["hour"] = ToInt(row, "hour"),
+                    ["time"] = First(row, "hourName", "fromTime"),
+                    ["subject"] = subject,
+                    ["teacher"] = (Field(row, "teacherLastName") + " " + Field(row, "teacherPrivateName")).Trim(),
+                    ["room"] = First(row, "room", "roomName"),
+                    ["changed"] = row.ContainsKey("changes")
+                });
+            }
+            foreach (var pair in dict) WalkLessons(pair.Value, list, ownDate, ownDay);
+        }
+
         private async System.Threading.Tasks.Task<ApiSection> Section(string cookie, string path, object body)
         {
-            var env = await _api.PostAsync(cookie, path, body);
-            if (env == null) return new ApiSection { Ok = false, Error = "request" };
-            if (WebTopApi.StatusFalse(env)) return new ApiSection { Ok = false, Error = "status" };
-            return new ApiSection { Ok = true, Data = WebTopApi.DataOf(env) };
+            var call = await _api.PostAsync(cookie, path, body);
+            if (call.Envelope == null || call.Status >= 400) return new ApiSection { Ok = false, Error = "request" };
+            if (WebTopApi.StatusFalse(call.Envelope)) return new ApiSection { Ok = false, Error = "status" };
+            return new ApiSection { Ok = true, Data = WebTopApi.DataOf(call.Envelope) };
         }
 
         private async System.Threading.Tasks.Task<Dictionary<string, object?>?> ReadLoginSnapshotAsync()
@@ -334,13 +720,13 @@ namespace WebTopNative
             try
             {
                 var cookie = await _api.CookieHeaderAsync(_webView.CoreWebView2);
-                var env = await _api.PostAsync(cookie, "/server/api/messageBox/GetMessagesInboxData", new Dictionary<string, object?>
+                var call = await _api.PostAsync(cookie, "/server/api/messageBox/GetMessagesInboxData", new Dictionary<string, object?>
                 {
                     ["MessageId"] = id,
                     ["FilterId"] = 0,
                     ["IsInBox"] = true
                 });
-                var data = WebTopApi.DataOf(env) as Dictionary<string, object>;
+                var data = WebTopApi.DataOf(call.Envelope) as Dictionary<string, object>;
                 var message = data != null && data.ContainsKey("messageData") ? data["messageData"] as Dictionary<string, object> : data;
                 var body = message == null ? "" : StripHtml(Field(AsNullable(message), "messageContent"));
                 var payload = _api.Serialize(new Dictionary<string, object?>
