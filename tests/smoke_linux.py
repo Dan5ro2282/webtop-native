@@ -17,6 +17,7 @@ from mock_webtop import serve  # noqa: E402
 
 
 def main() -> int:
+    os.environ["WEBTOP_MOCK_DELAY"] = "3"
     server = serve(0)
     frame = serve(0)
     frame.frame_origin = ""
@@ -30,17 +31,26 @@ def main() -> int:
     artifacts.mkdir(parents=True, exist_ok=True)
     result = artifacts / "result.json"
     shot = artifacts / "linux-beta.png"
+    if result.exists():
+        result.unlink()
+    if shot.exists():
+        shot.unlink()
+    home = tempfile.mkdtemp(prefix="wtn-home-")
+    settings_dir = Path(home) / ".local" / "share" / "webtop-native"
+    settings_dir.mkdir(parents=True)
+    (settings_dir / "settings.json").write_text(json.dumps({"betaGui": True}), encoding="utf-8")
     env = os.environ.copy()
     env.update({
+        "WEBTOP_MOCK_DELAY": "3",
         "WEBTOP_NATIVE_TEST": "1",
         "WEBTOP_NATIVE_HOME": f"http://127.0.0.1:{port}/",
         "WEBTOP_NATIVE_API": f"http://127.0.0.1:{port}",
         "WEBTOP_NATIVE_RESULT": str(result),
         "WEBTOP_NATIVE_SHOT": str(shot),
-        "HOME": tempfile.mkdtemp(prefix="wtn-home-"),
+        "HOME": home,
     })
     proc = subprocess.Popen(["xvfb-run", "-a", "/usr/bin/python3", str(ROOT / "linux" / "webtop-native")], env=env)
-    deadline = time.time() + 40
+    deadline = time.time() + 55
     while time.time() < deadline and not (result.exists() and shot.exists()):
         if proc.poll() is not None and not result.exists():
             break

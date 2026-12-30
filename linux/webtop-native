@@ -398,15 +398,27 @@ class WebTopWindow(Gtk.Window):
             self.settings["betaGui"] = False
             save_settings(self.settings)
             self.stack.set_visible_child_name("page")
-        elif kind in ("betaReady", "refresh"):
+        elif kind == "betaReady":
+            status = getattr(self, "_beta_status", "")
+            if status:
+                self._apply_beta(status, getattr(self, "_beta_data", None))
+            else:
+                self._refresh_beta()
+        elif kind == "refresh":
             self._refresh_beta()
         elif kind == "lang":
             self.settings["uiLanguage"] = message.get("lang") or "ru"
             save_settings(self.settings)
-            self._refresh_beta()
+            if getattr(self, "_beta_status", ""):
+                self._apply_beta(self._beta_status, getattr(self, "_beta_data", None))
+            else:
+                self._refresh_beta()
         elif kind == "week":
             self._week_index = getattr(self, "_week_index", 0) + int(message.get("delta") or 0)
-            self._refresh_beta()
+            if self._beta_busy():
+                self._beta_queued = True
+            else:
+                self._refresh_beta()
         elif kind == "readMessage":
             self._run_js("window.__wtnApiReadMessage && window.__wtnApiReadMessage(" + json.dumps(message.get("id") or "") + ");")
         elif kind in ("settings", "chooseImage", "previewSound", "testNotify", "checkUpdates", "copyLog", "recordApi", "saveApiMap", "toggleBeta"):
@@ -433,7 +445,7 @@ class WebTopWindow(Gtk.Window):
                 self.settings["sound"] = message.get("sound")
             save_settings(self.settings)
             self.apply_theme()
-            self._apply_beta("ready", None)
+            self._apply_beta(getattr(self, "_beta_status", "ready"), None)
             return
         if kind == "chooseImage":
             dialog = Gtk.FileChooserDialog(title="Choose image", parent=self, action=Gtk.FileChooserAction.OPEN)
@@ -445,7 +457,7 @@ class WebTopWindow(Gtk.Window):
                 save_settings(self.settings)
                 self.apply_theme()
             dialog.destroy()
-            self._apply_beta("ready", None)
+            self._apply_beta(getattr(self, "_beta_status", "ready"), None)
             return
         if kind == "checkUpdates":
             self._manual_update_check = True
@@ -505,32 +517,185 @@ class WebTopWindow(Gtk.Window):
         host = "false"
         self._run_js("window.__wtnHostTransport=%s; window.__wtnApiRoot=%s;" % (host, root))
 
-    def _refresh_beta(self) -> None:
+    def _is_webtop_page(self) -> bool:
+        current = urlparse(self.webview.get_uri() or "")
+        home = urlparse(HOME_URL)
+        return current.scheme == home.scheme and current.netloc.lower() == home.netloc.lower()
+
+    def _beta_busy(self) -> bool:
+        return bool(getattr(self, "_api_req", "") or getattr(self, "_beta_retry", 0))
+
+    def _set_beta(self, status: str, data=None) -> None:
+        self._beta_status = status
+        if data is not None:
+            self._beta_data = data
+        self._apply_beta(status, data)
+
+    def _refresh_beta(self, retry: bool = False) -> None:
+        if not retry and getattr(self, "_beta_retry", 0):
+            return
+        if getattr(self, "_api_req", ""):
+            return
+        if not retry:
+            self._beta_retries = 0
+            self._beta_partial = None
+        self._set_beta("loading", None)
+        if not getattr(self, "_page_loaded", False) or not self._is_webtop_page():
+            self._beta_pending = True
+            self._watch_beta_page()
+            return
+        self._beta_pending = False
         self._configure_transport()
-        self._api_req = "linux-" + str(int(time.time() * 1000))
+        self._api_seq = getattr(self, "_api_seq", 0) + 1
+        req_id = "linux-%d-%d" % (int(time.time() * 1000), self._api_seq)
+        self._api_req = req_id
         week = getattr(self, "_week_index", 0)
+        home = urlparse(HOME_URL)
+        origin = home.scheme + "://" + home.netloc
+        script = (
+            "(function () {"
+            "if (location.origin !== %s || document.readyState === 'loading' || typeof window.__wtnApiLoad !== 'function' || !window.WtnParse) return 'notready';"
+            "if (window.__wtnLoadRunning) return 'busy';"
+            "window.__wtnLoadRunning = true;"
+            "var done = function () { window.__wtnLoadRunning = false; };"
+            "try { Promise.resolve(window.__wtnApiLoad(%s, %s)).then(done, done); }"
+            "catch (e) { done(); return 'failed'; }"
+            "return 'started'; })()"
+        ) % (json.dumps(origin), json.dumps(req_id), week)
+        GLib.timeout_add(20000, self._api_timeout, req_id)
         try:
-            self.webview.run_javascript(
-                "window.__wtnApiLoad && window.__wtnApiLoad(%s, %s);" % (json.dumps(self._api_req), week),
-                None,
-                None,
-                None,
-            )
+            self.webview.run_javascript(script, None, self._beta_started, req_id)
         except Exception:
-            pass
-        GLib.timeout_add(20000, self._api_timeout, self._api_req)
+            self._beta_failed()
+
+    def _beta_started(self, view, result, req_id) -> None:
+        if getattr(self, "_api_req", "") != req_id:
+            return
+        try:
+            state = view.run_javascript_finish(result).get_js_value().to_string()
+        except Exception:
+            state = "failed"
+        if state != "started":
+            self._beta_failed()
 
     def _api_timeout(self, req_id: str) -> bool:
         if getattr(self, "_api_req", "") != req_id:
             return False
-        cache = os.path.join(DATA_DIR, "beta-cache.json")
-        if os.path.isfile(cache):
-            with open(cache, encoding="utf-8") as fh:
-                self._apply_beta("ready", json.load(fh))
-        else:
-            self._apply_beta("error", None)
-        self._api_req = ""
+        self._beta_failed()
         return False
+
+    def _beta_failed(self) -> None:
+        self._api_req = ""
+        retries = getattr(self, "_beta_retries", 0)
+        if retries < 3 and self.settings.get("betaGui"):
+            self._beta_retries = retries + 1
+            self._set_beta("loading", None)
+
+            def again() -> bool:
+                self._beta_retry = 0
+                if self.settings.get("betaGui"):
+                    self._refresh_beta(retry=True)
+                else:
+                    self._beta_pending = True
+                return False
+
+            self._beta_retry = GLib.timeout_add(2000 * (retries + 1), again)
+            return
+        partial = getattr(self, "_beta_partial", None)
+        self._beta_partial = None
+        if partial:
+            self._beta_save(partial)
+            self._set_beta("ready", partial)
+        else:
+            cache = os.path.join(DATA_DIR, "beta-cache.json")
+            try:
+                with open(cache, encoding="utf-8") as fh:
+                    cached = json.load(fh)
+            except (OSError, ValueError):
+                cached = None
+            if cached:
+                self._set_beta("ready", cached)
+            else:
+                self._set_beta("error", None)
+        self._beta_next()
+
+    def _beta_save(self, data) -> None:
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(os.path.join(DATA_DIR, "beta-cache.json"), "w", encoding="utf-8") as fh:
+                json.dump(data, fh)
+        except OSError:
+            pass
+
+    def _beta_next(self) -> None:
+        if getattr(self, "_beta_queued", False):
+            self._beta_queued = False
+            self._refresh_beta()
+
+    def _watch_beta_page(self) -> None:
+        if not getattr(self, "_beta_watch", 0):
+            self._page_wait_since = time.monotonic()
+            self._page_reloads = 0
+            self._beta_watch = GLib.timeout_add(1000, self._beta_watch_tick)
+
+    def _beta_watch_tick(self) -> bool:
+        # Also watches the single-page login: WebTop moves from /account/login
+        # to /dashboard without another full page load.
+        waiting_login = getattr(self, "_beta_wait_login", False)
+        pending = getattr(self, "_beta_pending", False)
+        if not waiting_login and not pending:
+            self._beta_watch = 0
+            return False
+        if not self.settings.get("betaGui"):
+            return True
+        loaded = getattr(self, "_page_loaded", False) and self._is_webtop_page()
+        if pending:
+            if loaded:
+                if not self._beta_busy():
+                    self._refresh_beta(retry=True)
+            elif self._is_webtop_page() or not self.webview.get_uri() or self.webview.get_uri() == "about:blank":
+                if time.monotonic() - getattr(self, "_page_wait_since", time.monotonic()) > 20:
+                    if self._page_reloads < 2:
+                        self._page_reloads += 1
+                        self._page_wait_since = time.monotonic()
+                        current = self.webview.get_uri()
+                        if current and self._is_webtop_page():
+                            self.webview.reload()
+                        else:
+                            self.webview.load_uri(HOME_URL)
+                    else:
+                        self._set_beta("error", None)
+            return True
+        if loaded and not self._beta_busy() and not getattr(self, "_login_check", False):
+            self._login_check = True
+            script = (
+                "(function () { try {"
+                "var w = window.__wtnLoginWatch;"
+                "var user = localStorage.getItem('user') || '';"
+                "var path = location.pathname.toLowerCase();"
+                "if (!w) return 'new';"
+                "if (path === '/account' || path.indexOf('/account/') === 0) return 'wait';"
+                "if (user && (user !== w.user || w.path === '/account' || w.path.indexOf('/account/') === 0)) return 'changed';"
+                "return 'wait';"
+                "} catch (e) { return 'wait'; } })()"
+            )
+            try:
+                self.webview.run_javascript(script, None, self._login_checked, None)
+            except Exception:
+                self._login_check = False
+        return True
+
+    def _login_checked(self, view, result, _data) -> None:
+        self._login_check = False
+        if not getattr(self, "_beta_wait_login", False) or self._beta_busy():
+            return
+        try:
+            state = view.run_javascript_finish(result).get_js_value().to_string()
+        except Exception:
+            return
+        if state in ("new", "changed"):
+            self._beta_wait_login = False
+            self._refresh_beta()
 
     def _host_api_request(self, message: dict) -> None:
         req_id = message.get("reqId") or ""
@@ -613,7 +778,7 @@ class WebTopWindow(Gtk.Window):
             self._host_api_request(message)
             return
         if kind == "apiResult":
-            if message.get("reqId") != getattr(self, "_api_req", ""):
+            if not getattr(self, "_api_req", "") or message.get("reqId") != self._api_req:
                 return
             self._api_req = ""
             if message.get("expired"):
@@ -622,25 +787,33 @@ class WebTopWindow(Gtk.Window):
                     os.remove(cache)
                 except OSError:
                     pass
-                self._apply_beta("login", None)
+                self._beta_data = None
+                self._beta_queued = False
+                self._set_beta("login", None)
+                self._beta_wait_login = True
+                self._run_js(
+                    "(function () { try { window.__wtnLoginWatch = {user: localStorage.getItem('user') || '', path: location.pathname.toLowerCase()}; } catch (e) {} })()"
+                )
+                self._watch_beta_page()
                 return
             data = message.get("data")
             if message.get("ok") and data:
-                try:
-                    os.makedirs(DATA_DIR, exist_ok=True)
-                    with open(os.path.join(DATA_DIR, "beta-cache.json"), "w", encoding="utf-8") as fh:
-                        json.dump(data, fh)
-                except OSError:
-                    pass
-                self._apply_beta("ready", data)
+                incomplete = not (data.get("student") or {}).get("id") or not any(
+                    data.get(key) for key in ("scheduleOk", "homeworkOk", "gradesOk", "attendanceOk")
+                )
+                if incomplete:
+                    self._beta_partial = data
+                    self._beta_failed()
+                    return
+                self._beta_partial = None
+                self._beta_wait_login = False
+                self._beta_save(data)
+                self._set_beta("ready", data)
                 self._finish_test(data)
             else:
-                cache = os.path.join(DATA_DIR, "beta-cache.json")
-                if os.path.isfile(cache):
-                    with open(cache, encoding="utf-8") as fh:
-                        self._apply_beta("ready", json.load(fh))
-                else:
-                    self._apply_beta("error", None)
+                self._beta_failed()
+                return
+            self._beta_next()
             return
         if kind == "panelReady":
             self.apply_theme()
@@ -854,15 +1027,45 @@ class WebTopWindow(Gtk.Window):
     def _on_load_failed(self, _webview, _event, _uri, error) -> bool:
         if error.matches(WebKit2.NetworkError.quark(), WebKit2.NetworkError.CANCELLED):
             return False
-        self.stack.set_visible_child_name("error")
+        self._load_failed_beta()
+        if not self.settings.get("betaGui"):
+            self.stack.set_visible_child_name("error")
         self.set_title(APP_NAME)
         return True
 
     def _on_load_changed(self, _webview, event) -> None:
         if event == WebKit2.LoadEvent.STARTED and not self.settings.get("betaGui"):
             self.stack.set_visible_child_name("page")
-        if event == WebKit2.LoadEvent.FINISHED:
+        if event == WebKit2.LoadEvent.STARTED:
+            self._page_loaded = False
+            self._page_failed = False
+        elif event == WebKit2.LoadEvent.COMMITTED:
+            # The previous document is gone, and so is any request it was running.
+            if getattr(self, "_api_req", ""):
+                self._api_req = ""
+                self._beta_pending = True
+                self._set_beta("loading", None)
+                self._watch_beta_page()
+        elif event == WebKit2.LoadEvent.FINISHED:
             self.apply_theme()
+            self._page_loaded = self._is_webtop_page() and not getattr(self, "_page_failed", False)
+            if self._page_loaded and self.settings.get("betaGui") and not self._beta_busy():
+                if getattr(self, "_beta_pending", False):
+                    self._refresh_beta(retry=True)
+                elif getattr(self, "_beta_wait_login", False):
+                    path = urlparse(self.webview.get_uri() or "").path.lower()
+                    if path != "/account" and not path.startswith("/account/"):
+                        self._beta_wait_login = False
+                        self._refresh_beta()
+
+    def _load_failed_beta(self) -> None:
+        self._page_failed = True
+        self._page_loaded = False
+        if self.settings.get("betaGui"):
+            if getattr(self, "_api_req", ""):
+                self._api_req = ""
+            self._beta_pending = True
+            self._watch_beta_page()
 
     def _retry(self) -> None:
         self.stack.set_visible_child_name("page")
@@ -1048,7 +1251,8 @@ def main() -> int:
     win.show_all()
     if win.settings.get("betaGui"):
         win.stack.set_visible_child_name("beta")
-        win._refresh_beta()
+        if not win._beta_busy():
+            win._refresh_beta(retry=bool(getattr(win, "_beta_pending", False)))
     Gtk.main()
     return 0
 

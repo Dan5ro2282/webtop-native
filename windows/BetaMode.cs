@@ -42,6 +42,8 @@ namespace WebTopNative
             if (_settings.BetaGui)
             {
                 ApplyBetaVisibility();
+                _betaPending = true;
+                await PushBetaStateAsync("loading");
                 await RefreshBetaAsync(true);
             }
         }
@@ -76,7 +78,12 @@ namespace WebTopNative
                 var type = MessageProtocol.ReadString(json, "type");
                 DebugLog.Write("beta " + type);
                 if (type == "toggleBeta") SetBetaMode(!_settings.BetaGui);
-                else if (type == "betaReady" || type == "refresh") _ = RefreshBetaAsync(type == "refresh");
+                else if (type == "betaReady")
+                {
+                    if (!string.IsNullOrEmpty(_betaStatus)) _ = PushBetaStateAsync(_betaStatus);
+                    else _ = RefreshBetaAsync(false);
+                }
+                else if (type == "refresh") _ = RefreshBetaAsync(true);
                 else if (type == "classic") SetBetaMode(false);
                 else if (type == "lang")
                 {
@@ -129,6 +136,38 @@ namespace WebTopNative
         }
 
         private int _weekIndex;
+        private bool _pageLoaded;
+        private bool _betaPending;
+        private int _betaRetries;
+        private string _betaStatus = "";
+        private System.Windows.Forms.Timer? _loginWatch;
+
+        internal void NotePageLoading()
+        {
+            _pageLoaded = false;
+        }
+
+        internal void NotePageLoaded(bool success)
+        {
+            _pageLoaded = success && IsWebTopPage();
+            if (_pageLoaded && _settings.BetaGui && !_betaLoading && (_betaPending || _betaWaitLogin))
+            {
+                _betaPending = false;
+                _betaWaitLogin = false;
+                _ = RefreshBetaAsync(true);
+            }
+        }
+
+        private bool _betaWaitLogin;
+
+        private bool IsWebTopPage()
+        {
+            var source = _webView.CoreWebView2?.Source ?? "";
+            if (!Uri.TryCreate(source, UriKind.Absolute, out var current)) return false;
+            var home = Environment.GetEnvironmentVariable("WEBTOP_NATIVE_HOME");
+            var expected = TestMode.Enabled && Uri.TryCreate(home, UriKind.Absolute, out var homeUri) ? homeUri : new Uri(AppHosts.HomeUrl);
+            return string.Equals(current.Host, expected.Host, StringComparison.OrdinalIgnoreCase);
+        }
 
         private async System.Threading.Tasks.Task RefreshBetaAsync(bool force, int weekDelta = 0)
         {
@@ -140,30 +179,48 @@ namespace WebTopNative
                 return;
             }
 
+            if (!_pageLoaded || !IsWebTopPage())
+            {
+                _betaPending = true;
+                _betaStatus = "loading";
+                await PushBetaStateAsync("loading");
+                return;
+            }
+
             _betaLoading = true;
+            _betaPending = false;
             try
             {
+                _betaStatus = "loading";
+                await PushBetaStateAsync("loading");
                 _api.ClearReport();
                 _api.UserAgent = _webView.CoreWebView2.Settings.UserAgent;
                 await ApplyRecordFlagAsync();
                 await ConfigureTransportAsync();
-                var testMode = string.Equals(Environment.GetEnvironmentVariable("WEBTOP_NATIVE_TEST"), "1", StringComparison.Ordinal);
+                var testMode = TestMode.Enabled;
                 if (!testMode)
                 {
                     var cookie = await _api.CookieHeaderAsync(_webView.CoreWebView2);
                     if (string.IsNullOrEmpty(cookie))
                     {
                         DebugLog.Write("api no session");
-                        await PushBetaStateAsync(LoadCachedBeta() ? "ready" : "login");
+                        await FailBetaAsync();
                         return;
                     }
+                }
+
+                var ready = await _webView.CoreWebView2.ExecuteScriptAsync("typeof window.__wtnApiLoad === 'function' && !!window.WtnParse");
+                if (ready != "true")
+                {
+                    await FailBetaAsync();
+                    return;
                 }
 
                 var payload = await LoadSharedAsync(_weekIndex);
                 foreach (var line in _api.Report) DebugLog.Write("api " + line);
                 if (payload == null)
                 {
-                    await PushBetaStateAsync(LoadCachedBeta() ? "ready" : "error");
+                    await FailBetaAsync();
                     return;
                 }
 
@@ -171,12 +228,23 @@ namespace WebTopNative
                 {
                     DebugLog.Write("api session expired");
                     ClearBetaCache();
+                    _betaStatus = "login";
+                    _betaWaitLogin = true;
                     await PushBetaStateAsync("login");
+                    StartLoginWatch();
                     return;
                 }
 
+                if (Incomplete(payload))
+                {
+                    await FailBetaAsync();
+                    return;
+                }
+
+                _betaRetries = 0;
                 _betaJson = _api.Serialize(payload);
                 _betaFetched = DateTime.UtcNow;
+                _betaStatus = "ready";
                 SaveBetaCache(_betaJson);
                 NotifyNewMail(payload);
                 await PushBetaStateAsync("ready");
@@ -187,7 +255,7 @@ namespace WebTopNative
             catch (Exception ex)
             {
                 DebugLog.Write("api load failed " + ex.GetType().Name);
-                await PushBetaStateAsync(LoadCachedBeta() ? "ready" : "error");
+                await FailBetaAsync();
             }
             finally
             {
@@ -198,6 +266,79 @@ namespace WebTopNative
                     _ = LoadWeekAsync(0);
                 }
             }
+        }
+
+        private static bool Incomplete(Dictionary<string, object?> payload)
+        {
+            var id = "";
+            if (payload.ContainsKey("student") && payload["student"] is Dictionary<string, object> student && student.ContainsKey("id"))
+            {
+                id = Convert.ToString(student["id"]) ?? "";
+            }
+            else if (payload.ContainsKey("student") && payload["student"] is Dictionary<string, object?> typed && typed.ContainsKey("id"))
+            {
+                id = Convert.ToString(typed["id"]) ?? "";
+            }
+            if (string.IsNullOrEmpty(id)) return true;
+            foreach (var key in new[] { "scheduleOk", "homeworkOk", "gradesOk", "attendanceOk" })
+            {
+                if (payload.ContainsKey(key) && payload[key] is bool && (bool)payload[key]!) return false;
+            }
+            return true;
+        }
+
+        private async System.Threading.Tasks.Task FailBetaAsync()
+        {
+            if (_betaRetries < 3 && _settings.BetaGui)
+            {
+                _betaRetries++;
+                _betaStatus = "loading";
+                await PushBetaStateAsync("loading");
+                var delay = 2000 * _betaRetries;
+                _ = RetryBetaAsync(delay);
+                return;
+            }
+
+            if (LoadCachedBeta())
+            {
+                _betaStatus = "ready";
+                await PushBetaStateAsync("ready");
+            }
+            else
+            {
+                _betaStatus = "error";
+                await PushBetaStateAsync("error");
+            }
+        }
+
+        private async System.Threading.Tasks.Task RetryBetaAsync(int delay)
+        {
+            await System.Threading.Tasks.Task.Delay(delay);
+            if (_settings.BetaGui) await RefreshBetaAsync(true);
+        }
+
+        private void StartLoginWatch()
+        {
+            if (_loginWatch != null) return;
+            _loginWatch = new System.Windows.Forms.Timer { Interval = 1000 };
+            _loginWatch.Tick += async (_, __) =>
+            {
+                if (!_betaWaitLogin || !_settings.BetaGui || _webView.CoreWebView2 == null) return;
+                try
+                {
+                    var raw = await _webView.CoreWebView2.ExecuteScriptAsync("(function(){try{var path=location.pathname.toLowerCase(); if(path==='/account'||path.indexOf('/account/')===0) return 'wait'; var user=localStorage.getItem('user')||''; return user?'changed':'wait';}catch(e){return 'wait';}})()");
+                    if (raw != null && raw.IndexOf("changed", StringComparison.Ordinal) >= 0)
+                    {
+                        _betaWaitLogin = false;
+                        _loginWatch?.Stop();
+                        await RefreshBetaAsync(true);
+                    }
+                }
+                catch
+                {
+                }
+            };
+            _loginWatch.Start();
         }
 
         private System.Threading.Tasks.TaskCompletionSource<Dictionary<string, object?>>? _apiWait;

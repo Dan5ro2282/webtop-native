@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TODAY = "2026-12-30"
@@ -42,6 +44,9 @@ class Handler(BaseHTTPRequestHandler):
         self._send(204, b"", "text/plain")
 
     def do_GET(self) -> None:
+        delay = float(os.environ.get("WEBTOP_MOCK_DELAY") or 0)
+        if delay > 0 and not self.path.startswith("/frame"):
+            time.sleep(delay)
         if self.path.startswith("/frame"):
             html = b"<!DOCTYPE html><html><head><title>Checking your Browser...</title></head><body>frame</body></html>"
             self._send(200, html, "text/html; charset=utf-8")

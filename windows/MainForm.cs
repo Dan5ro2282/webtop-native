@@ -351,6 +351,7 @@ namespace WebTopNative
 
         private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
         {
+            NotePageLoading();
             if (AppHosts.IsInAppUri(e.Uri))
             {
                 return;
@@ -416,8 +417,11 @@ namespace WebTopNative
                 HideError();
                 await ApplyThemeAsync();
                 await PollCountsAsync();
+                NotePageLoaded(true);
                 return;
             }
+
+            NotePageLoaded(false);
 
             if (IsNetworkError(e.WebErrorStatus))
             {
