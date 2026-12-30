@@ -22,6 +22,15 @@ namespace WebTopNative
         private bool _betaLoading;
         private bool _weekReload;
         private Dictionary<string, object?>? _todaySchedule;
+        private readonly Dictionary<string, ChunkBag> _bridgeChunks = new Dictionary<string, ChunkBag>();
+        private readonly Dictionary<string, ChunkBag> _resultChunks = new Dictionary<string, ChunkBag>();
+        private readonly Dictionary<string, ChunkBag> _saveChunks = new Dictionary<string, ChunkBag>();
+
+        private sealed class ChunkBag
+        {
+            public int Total;
+            public string[] Parts = Array.Empty<string>();
+        }
 
         private void InitBetaView()
         {
@@ -58,6 +67,7 @@ namespace WebTopNative
                 _betaView.CoreWebView2.SetVirtualHostNameToFolderMapping("webtop-native.local", shared, CoreWebView2HostResourceAccessKind.Allow);
                 if (_webView.CoreWebView2 != null) _api.UserAgent = _webView.CoreWebView2.Settings.UserAgent;
                 _betaView.CoreWebView2.WebMessageReceived += OnBetaMessage;
+                _betaView.CoreWebView2.DownloadStarting += (_, e) => { e.Handled = false; };
                 _betaView.CoreWebView2.Navigate("https://webtop-native.local/beta/index.html");
                 ApplyBetaVisibility();
             }
@@ -101,6 +111,9 @@ namespace WebTopNative
                 }
                 else if (type == "saveApiMap") _ = SaveApiMapAsync();
                 else if (type == "apiBridge") _ = ForwardBridgeAsync(json);
+                else if (type == "apiBridgeChunk") _ = ForwardBridgeChunkAsync(json);
+                else if (type == "saveFile") SaveDownloadedFile(json);
+                else if (type == "saveFileChunk") CollectSaveChunk(json);
                 else if (type == "openClassic") OpenClassicPage(MessageProtocol.ReadString(json, "path"));
                 else if (type == "settings" || type == "chooseImage" || type == "chooseSound" || type == "previewSound" || type == "testNotify" || type == "checkUpdates" || type == "copyLog")
                 {
@@ -398,16 +411,117 @@ namespace WebTopNative
                 return;
             }
 
+            if (json.Length > 48000)
+            {
+                await ForwardBridgeChunkedAsync(reqId, json);
+                return;
+            }
+
             var script = "window.__wtnBridge && window.__wtnBridge(" + json + ");";
             try { await _webView.CoreWebView2.ExecuteScriptAsync(script); }
             catch (Exception ex) { DebugLog.Write("bridge failed " + ex.GetType().Name + " " + reqId.Length); }
         }
 
+        private async System.Threading.Tasks.Task ForwardBridgeChunkAsync(string json)
+        {
+            var assembled = CollectChunk(_bridgeChunks, json);
+            if (assembled == null) return;
+            await ForwardBridgeAsync(assembled);
+        }
+
+        private async System.Threading.Tasks.Task ForwardBridgeChunkedAsync(string reqId, string json)
+        {
+            if (_webView.CoreWebView2 == null) return;
+            const int size = 32000;
+            var total = (json.Length + size - 1) / size;
+            for (var i = 0; i < total; i++)
+            {
+                var part = json.Substring(i * size, Math.Min(size, json.Length - i * size));
+                var script = "window.__wtnBridgeChunk && window.__wtnBridgeChunk(" + ThemeHost.Quote(reqId) + "," + i + "," + total + "," + ThemeHost.Quote(part) + ");";
+                try { await _webView.CoreWebView2.ExecuteScriptAsync(script); }
+                catch (Exception ex) { DebugLog.Write("bridge chunk failed " + ex.GetType().Name); return; }
+            }
+        }
+
+        private string? CollectChunk(Dictionary<string, ChunkBag> bags, string json)
+        {
+            var parsed = _api.Deserialize(json);
+            if (parsed == null) return null;
+            var reqId = parsed.ContainsKey("reqId") ? Convert.ToString(parsed["reqId"]) ?? "" : "";
+            var index = parsed.ContainsKey("index") ? Convert.ToInt32(parsed["index"]) : -1;
+            var total = parsed.ContainsKey("total") ? Convert.ToInt32(parsed["total"]) : 0;
+            var part = parsed.ContainsKey("part") ? Convert.ToString(parsed["part"]) ?? "" : "";
+            if (string.IsNullOrEmpty(reqId) || index < 0 || total <= 0 || index >= total) return null;
+            ChunkBag bag;
+            if (!bags.TryGetValue(reqId, out bag!) || bag.Total != total)
+            {
+                bag = new ChunkBag { Total = total, Parts = new string[total] };
+                bags[reqId] = bag;
+            }
+            bag.Parts[index] = part;
+            for (var i = 0; i < bag.Parts.Length; i++) if (bag.Parts[i] == null) return null;
+            bags.Remove(reqId);
+            return string.Concat(bag.Parts);
+        }
+
+        private void CollectSaveChunk(string json)
+        {
+            var assembled = CollectChunk(_saveChunks, json);
+            if (assembled != null) SaveDownloadedFile(assembled);
+        }
+
+        private void SaveDownloadedFile(string json)
+        {
+            try
+            {
+                var parsed = _api.Deserialize(json);
+                if (parsed == null) return;
+                var name = parsed.ContainsKey("fileName") ? Convert.ToString(parsed["fileName"]) ?? "file" : "file";
+                var base64 = parsed.ContainsKey("fileBase64") ? Convert.ToString(parsed["fileBase64"]) ?? "" : "";
+                if (string.IsNullOrEmpty(base64)) return;
+                foreach (var bad in Path.GetInvalidFileNameChars()) name = name.Replace(bad, '_');
+                if (string.IsNullOrWhiteSpace(name)) name = "file";
+                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                Directory.CreateDirectory(folder);
+                var path = Path.Combine(folder, name);
+                File.WriteAllBytes(path, Convert.FromBase64String(base64));
+                var payload = "{\"type\":\"fileSaved\",\"path\":" + ThemeHost.Quote(path) + "}";
+                _betaView?.CoreWebView2?.PostWebMessageAsJson(payload);
+                DebugLog.Write("saved attachment");
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Write("save attachment failed " + ex.GetType().Name);
+            }
+        }
+
         internal void DeliverBridgeResult(string json)
         {
             if (_betaView?.CoreWebView2 == null) return;
-            try { _betaView.CoreWebView2.PostWebMessageAsJson(json); }
+            try
+            {
+                if (json.Length <= 48000)
+                {
+                    _betaView.CoreWebView2.PostWebMessageAsJson(json);
+                    return;
+                }
+                var reqId = MessageProtocol.ReadString(json, "reqId");
+                const int size = 32000;
+                var total = (json.Length + size - 1) / size;
+                for (var i = 0; i < total; i++)
+                {
+                    var part = json.Substring(i * size, Math.Min(size, json.Length - i * size));
+                    var chunk = "{\"type\":\"apiBridgeResultChunk\",\"reqId\":" + ThemeHost.Quote(reqId) + ",\"index\":" + i + ",\"total\":" + total + ",\"part\":" + ThemeHost.Quote(part) + "}";
+                    _betaView.CoreWebView2.PostWebMessageAsJson(chunk);
+                }
+            }
             catch (Exception ex) { DebugLog.Write("bridge result failed " + ex.GetType().Name); }
+        }
+
+        internal void DeliverBridgeResultChunk(string json)
+        {
+            var assembled = CollectChunk(_resultChunks, json);
+            if (assembled != null) DeliverBridgeResult(assembled);
         }
 
         private void OpenClassicPage(string path)

@@ -458,6 +458,11 @@ namespace WebTopNative
                     DeliverBridgeResult(json);
                     return;
                 }
+                if (MessageProtocol.ReadString(json, "type") == "apiBridgeResultChunk")
+                {
+                    DeliverBridgeResultChunk(json);
+                    return;
+                }
                 if (MessageProtocol.ReadString(json, "type") == "apiBridgeLog")
                 {
                     DebugLog.Write("api " + MessageProtocol.ReadString(json, "path") + " " + MessageProtocol.ReadInt(json, "status", 0));
