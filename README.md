@@ -1,4 +1,8 @@
 <p align="center">
+  English | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.he.md">עברית</a>
+</p>
+
+<p align="center">
   <img src="assets/banner.png" alt="WebTop Native" width="720">
 </p>
 
@@ -16,6 +20,14 @@
   <a href="https://github.com/Dan5ro2282/webtop-native/releases/latest/download/WebTopNative-Windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
   &nbsp;
   <a href="https://github.com/Dan5ro2282/webtop-native/releases/latest/download/WebTopNative-Linux.tar.gz"><img src="https://img.shields.io/badge/Download-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for Linux"></a>
+</p>
+
+<p align="center">
+  <a href="assets/video/webtop-native-promo-en.mp4"><img src="assets/video/webtop-native-promo-en.webp" alt="WebTop Native promo video preview" width="720"></a>
+</p>
+
+<p align="center">
+  <a href="assets/video/webtop-native-promo-en.mp4">Watch the full video with sound</a>
 </p>
 
 ## Why
